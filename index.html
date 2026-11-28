@@ -5913,10 +5913,104 @@ function getParas() {
   if (p.length === 1 && p[0].length > 1500) { var s = p[0].match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [p[0]]; p = []; for (var i = 0; i < s.length; i += 4) p.push(s.slice(i, i + 4).join('').trim()); }
   return p;
 }
+
+/* ---------- listen by chapter: PDF or text in, chapters out, read aloud chapter after chapter ---------- */
+var IDBN = 'rc_listen';
+function idb(mode, fn) {
+  return new Promise(function (res, rej) {
+    var q = indexedDB.open(IDBN, 1);
+    q.onupgradeneeded = function () { q.result.createObjectStore('d'); };
+    q.onerror = function () { rej(q.error); };
+    q.onsuccess = function () { var tx = q.result.transaction('d', mode), st = tx.objectStore('d'), r = fn(st); tx.oncomplete = function () { res(r && r.result); }; tx.onerror = function () { rej(tx.error); }; };
+  });
+}
+function docGet() { return ui.doc ? Promise.resolve(ui.doc) : idb('readonly', function (st) { return st.get('doc'); }).then(function (d) { ui.doc = d || null; return ui.doc; }); }
+function docPut(d) { ui.doc = d; return idb('readwrite', function (st) { return st.put(d, 'doc'); }); }
+function docDel() { ui.doc = null; return idb('readwrite', function (st) { return st.delete('doc'); }).catch(function () {}); }
+var CH_RE = /^\s*((chapter|book|part|section|canto|letter)\s+([0-9]+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b.{0,70}|prologue|epilogue|preface|introduction|foreword|conclusion|acknowledg(e)?ments)\s*$/i;
+function splitChapters(text) {
+  var lines = String(text).split(/\r?\n/), out = [], cur = { t: 'Start', x: [] };
+  lines.forEach(function (ln) {
+    if (CH_RE.test(ln) && ln.trim().length < 80) { if (cur.x.join('').trim().length > 400 || !out.length && cur.x.join('').trim().length > 400) out.push(cur); else if (cur.x.join('').trim().length > 0 && out.length) out[out.length - 1].x = out[out.length - 1].x.concat(cur.x); cur = { t: ln.trim().replace(/\s+/g, ' '), x: [] }; }
+    else cur.x.push(ln);
+  });
+  if (cur.x.join('').trim().length) out.push(cur);
+  out = out.filter(function (c) { return c.x.join('').trim().length > 200; });
+  if (out.length < 2) {   /* no headings found: even chunks of about 6,000 characters on paragraph breaks */
+    var paras = String(text).split(/\r?\n\s*\r?\n/), n = 1; out = []; var buf = '';
+    paras.forEach(function (p) { buf += p + '\n\n'; if (buf.length > 6000) { out.push({ t: 'Part ' + n++, x: [buf] }); buf = ''; } });
+    if (buf.trim()) out.push({ t: 'Part ' + n, x: [buf] });
+  }
+  return out.map(function (c, i) { return { t: c.t === 'Start' ? 'Opening' : c.t, x: c.x.join('\n').trim() }; });
+}
+function setDoc(title, chapters, startAt) {
+  var d = { id: uid(), title: title, ch: chapters };
+  return docPut(d).then(function () {
+    S.reader.doc = d.id; S.reader.chs = chapters.map(function (c) { return c.t; }); S.reader.title = title;
+    gotoChapter(startAt || 0, false);
+  }).catch(function () { alert('Could not store this book on the device (storage full or blocked).'); });
+}
+function gotoChapter(i, play) {
+  return docGet().then(function (d) {
+    if (!d || !d.ch[i]) return;
+    stopTTS(); S.reader.ch = i; S.reader.text = d.ch[i].x.slice(0, 400000); S.reader.pos = 0; save(); render();
+    if (play) setTimeout(function () { speakFrom(0); }, 250);
+    try { if (global.scrollTo) global.scrollTo(0, 0); } catch (e) {}
+  });
+}
+function loadPdfJs() {
+  if (global.pdfjsLib) return Promise.resolve(global.pdfjsLib);
+  return new Promise(function (res, rej) {
+    var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload = function () { try { global.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(global.pdfjsLib); } catch (e) { rej(e); } };
+    sc.onerror = function () { rej(new Error('offline')); }; document.head.appendChild(sc);
+  });
+}
+function pageText(content) {
+  var out = '', lastY = null;
+  content.items.forEach(function (it) { if (!it.str && !it.hasEOL) return; var y = it.transform ? Math.round(it.transform[5]) : 0; if (lastY !== null && Math.abs(y - lastY) > 14) out += '\n'; else if (out && !/\s$/.test(out)) out += ' '; out += it.str; lastY = y; if (it.hasEOL) out += '\n'; });
+  return out.replace(/-\n(?=[a-z])/g, '').replace(/[ \t]+\n/g, '\n');
+}
+function openPdf(f) {
+  ui.lmsg = 'Reading the PDF…'; render();
+  var title = f.name.replace(/\.pdf$/i, '');
+  loadPdfJs().then(function (lib) {
+    return f.arrayBuffer().then(function (buf) { return lib.getDocument({ data: buf }).promise; });
+  }).then(function (pdf) {
+    var pages = [], i = 1;
+    function next() {
+      if (i > pdf.numPages) return Promise.resolve();
+      return pdf.getPage(i).then(function (pg) { return pg.getTextContent(); }).then(function (c) { pages.push(pageText(c)); ui.lmsg = 'Reading page ' + i + ' of ' + pdf.numPages + '…'; var el = root.querySelector('#rc-lmsg'); if (el) el.textContent = ui.lmsg; i++; return next(); });
+    }
+    return next().then(function () { return pages; });
+  }).then(function (pages) {
+    var all = pages.join('\n\n'); if (all.replace(/\s/g, '').length < 500) { ui.lmsg = 'This PDF has no readable text (it may be scanned pictures). Try a text version of the book.'; render(); return; }
+    var ch = splitChapters(all); ui.lmsg = '';
+    return setDoc(title, ch, 0);
+  }).catch(function (e) { ui.lmsg = (e && e.message === 'offline') ? 'The PDF reader could not load. Connect once to the internet, then try again.' : 'Could not read that PDF.'; render(); });
+}
+function openTextAsBook(title, text) { var ch = splitChapters(text); ui.lmsg = ''; return setDoc(title, ch, 0); }
+var SRC = function (q) { var e = encodeURIComponent(q); return [['Library app (Libby or BorrowBox)', 'https://www.google.com/search?q=' + encodeURIComponent(q + ' audiobook borrow library')], ['LibriVox (free, public domain)', 'https://librivox.org/search?q=' + e + '&search_form=advanced'], ['Audible', 'https://www.audible.co.uk/search?keywords=' + e], ['Libro.fm', 'https://libro.fm/search?q=' + e]]; };
+function mediaSession() {
+  try {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new global.MediaMetadata({ title: (S.reader.chs || [])[S.reader.ch || 0] || 'Reading', artist: S.reader.title || '', album: 'Seasons' });
+    navigator.mediaSession.setActionHandler('play', function () { ACT.rdplay(); }); navigator.mediaSession.setActionHandler('pause', function () { ACT.rdpause(); });
+    navigator.mediaSession.setActionHandler('nexttrack', function () { ACT.rchnext(); }); navigator.mediaSession.setActionHandler('previoustrack', function () { ACT.rchprev(); });
+  } catch (e) {}
+}
 function vReader() {
   var r = S.reader;
-  if (!r.text) return '<form data-form="readerText" class="rc-card"><h3>Reader mode</h3><p class="rc-muted">Paste text you own or that is in the public domain (for example from Project Gutenberg), or open a .txt file.</p>' +
-    '<input name="title" placeholder="Title (optional)"><textarea name="text" rows="8" placeholder="Paste text here…"></textarea><div class="rc-row"><input type="file" accept=".txt,text/plain" data-change="readerfile"><button class="rc-btn">Open</button></div></form>';
+  if (!r.text) {
+    var q = ui.lq2 || '';
+    var hh = '<div class="rc-card"><h3>Listen to a book</h3><p class="rc-muted">Open a PDF or text file of a book you own or that is in the public domain. It is split into chapters and read aloud one after another. The file stays on this device.</p>' +
+      '<div class="rc-row"><input type="file" accept=".pdf,.txt,application/pdf,text/plain" data-change="readerfile"></div><div class="rc-muted rc-sm" id="rc-lmsg">' + esc(ui.lmsg || '') + '</div></div>' +
+      '<form data-form="findfree" class="rc-card"><h3>Find a book</h3><p class="rc-muted">Search free public-domain books to read aloud here, and see where to get the audiobook of any title.</p><div class="rc-row"><input name="q" placeholder="Title or author" value="' + esc(q) + '" required><button class="rc-btn">Search</button></div>' +
+      (ui.fmsg ? '<div class="rc-muted rc-sm">' + esc(ui.fmsg) + '</div>' : '') +
+      (ui.free || []).map(function (b) { return '<div class="rc-row" style="margin-top:8px"><div style="flex:1"><b>' + esc(b.title) + '</b><div class="rc-muted rc-sm">' + esc(b.author) + '</div></div><button type="button" class="rc-chip" data-act="freeopen" data-i="' + b.i + '">Read aloud here</button></div>'; }).join('') +
+      (q ? '<div class="rc-muted rc-sm" style="margin-top:10px">Audiobook for “' + esc(q) + '”:</div>' + SRC(q).map(function (x) { return '<div><a href="' + x[1] + '" target="_blank" rel="noopener">' + esc(x[0]) + '</a></div>'; }).join('') : '') + '</form>';
+    return hh + '<form data-form="readerText" class="rc-card"><h3>Or paste text</h3><input name="title" placeholder="Title (optional)"><textarea name="text" rows="5" placeholder="Paste text here…"></textarea><button class="rc-btn">Open</button></form>';
+  }
   ui.paras = getParas();
   var fonts = { serif: "'Fraunces',Georgia,serif", classic: "'Cormorant Garamond',Georgia,serif", sans: "'Inter',-apple-system,system-ui,sans-serif", mono: "'IBM Plex Mono',ui-monospace,Menlo,monospace" };
   var opt = function (k, v, l, cur) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + l + '</option>'; };
@@ -5931,6 +6025,7 @@ function vReader() {
     '<select id="rc-qbook"><option value="">Save as quote in…</option>' + S.books.map(function (b) { return '<option value="' + b.id + '">' + esc(b.title) + '</option>'; }).join('') + '</select>' +
     '<button type="button" class="rc-chip" data-act="rdsaveq" data-keepsel="1">Save selection as quote</button>' +
     '<button type="button" class="rc-chip" data-act="rdclear">Close text</button></div>';
+  if ((r.chs || []).length > 1) h = '<div class="rc-card"><div class="rc-muted rc-sm">' + esc(r.title || '') + ' · chapter ' + ((r.ch || 0) + 1) + ' of ' + r.chs.length + '</div><select data-change="rchsel" style="width:100%">' + r.chs.map(function (t, i) { return '<option value="' + i + '"' + (i === (r.ch || 0) ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(String(t).slice(0, 60)) + '</option>'; }).join('') + '</select><div class="rc-row" style="margin-top:8px"><button type="button" class="rc-chip" data-act="rchprev">‹ Previous</button><button type="button" class="rc-chip" data-act="rchplay">▶ Play chapter</button><button type="button" class="rc-chip" data-act="rchnext">Next ›</button></div><div class="rc-muted rc-sm">It carries straight on to the next chapter when one ends. Keep the screen on: some phones stop the voice when locked.</div></div>' + h;
   h += '<div class="rc-rd rc-' + r.bg + (r.focus ? ' rc-focus' : '') + '" id="rc-rd" lang="en" style="font-family:' + (fonts[r.font] || fonts.serif) + ';font-size:' + Math.round(r.size * (r.font === 'classic' ? 1.12 : 1)) + 'px;line-height:' + r.lh + '">' +
     (r.title ? '<h3>' + esc(r.title) + '</h3>' : '') + ui.paras.map(function (p, i) { return '<p data-i="' + i + '"' + (i === r.pos ? ' class="rc-on"' : '') + '>' + esc(p) + '</p>'; }).join('') + '</div>';
   return h;
@@ -6001,9 +6096,9 @@ function markP(k) {
 function stopTTS() { ui.ttsOn = false; ui.ttsId++; try { if ('speechSynthesis' in global) global.speechSynthesis.cancel(); } catch (e) {} }
 function speakFrom(i) {
   if (!('speechSynthesis' in global)) { alert('Read-aloud is not supported in this browser.'); return; }
-  stopTTS(); var id = ui.ttsId, paras = ui.paras || getParas(); ui.ttsOn = true;
+  stopTTS(); var id = ui.ttsId, paras = ui.paras || getParas(); ui.ttsOn = true; mediaSession();
   var go = function (k) {
-    if (id !== ui.ttsId || !ui.ttsOn || k >= paras.length) { if (id === ui.ttsId) ui.ttsOn = false; return; }
+    if (id !== ui.ttsId || !ui.ttsOn || k >= paras.length) { if (id === ui.ttsId) { ui.ttsOn = false; if (k >= paras.length && (S.reader.chs || []).length > (S.reader.ch || 0) + 1) gotoChapter((S.reader.ch || 0) + 1, true); } return; }
     markP(k); var u = new global.SpeechSynthesisUtterance(paras[k]); u.rate = S.reader.rate || 1;
     u.onend = function () { go(k + 1); }; u.onerror = function () { if (id === ui.ttsId) ui.ttsOn = false; };
     global.speechSynthesis.speak(u);
@@ -6091,7 +6186,13 @@ var ACT = {
   rdplay: function () { speakFrom(Math.max(0, S.reader.pos || 0)); },
   rdpause: function () { try { var s = global.speechSynthesis; if (s.paused) s.resume(); else s.pause(); } catch (e) {} },
   rdstop: function () { stopTTS(); },
-  rdclear: function () { stopTTS(); S.reader.text = ''; S.reader.pos = 0; save(); render(); },
+  rchprev: function () { if ((S.reader.ch || 0) > 0) gotoChapter(S.reader.ch - 1, false); },
+  rchnext: function () { if ((S.reader.chs || []).length > (S.reader.ch || 0) + 1) gotoChapter((S.reader.ch || 0) + 1, ui.ttsOn); },
+  rchplay: function () { speakFrom(0); },
+  freeopen: function (t) { var b = (ui.free || [])[+t.dataset.i]; if (!b) return; ui.fmsg = 'Fetching “' + b.title + '”…'; render();
+    fetch(b.url).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (tx) { tx = tx.replace(/^[\s\S]*?\*\*\* ?START OF[^\n]*\n/i, '').replace(/\*\*\* ?END OF[\s\S]*$/i, ''); ui.fmsg = ''; return openTextAsBook(b.title + (b.author ? ' — ' + b.author : ''), tx); })
+      .catch(function () { ui.fmsg = 'That book could not be fetched here. Open its page, save the text file, then open it with “Listen to a book”.'; ui.fbook = b; render(); }); },
+  rdclear: function () { stopTTS(); S.reader.text = ''; S.reader.pos = 0; S.reader.doc = ''; S.reader.chs = []; S.reader.ch = 0; docDel(); save(); render(); },
   rdsavew: function () {
     var w = (ui.sel || '').trim(); if (!w) { alert('Select a word in the text first.'); return; }
     if (w.split(/\s+/).length > 3) { alert('Select just a word or short phrase.'); return; }
@@ -6122,7 +6223,17 @@ var FORM = {
   addEvent: function (f, d) { var b = cur(); b.events.push({ id: uid(), text: d.text.trim(), at: b.progress }); save(); render(); },
   addCard: function (f, d) { S.cards.push({ id: uid(), bookId: cur().id, q: d.q.trim(), a: d.a.trim(), box: 0, due: iso() }); save(); render(); },
   addWord: function (f, d) { S.vocab.push({ id: uid(), word: d.word.trim(), def: d.def.trim(), ex: d.ex.trim(), bookId: d.bookId, box: 0, due: iso() }); save(); ui.wq = ''; render(); },
-  readerText: function (f, d) { if (!d.text.trim()) { alert('Paste some text or choose a file.'); return; } S.reader.text = d.text.slice(0, 1500000); S.reader.title = d.title.trim(); S.reader.pos = 0; save(); render(); },
+  readerText: function (f, d) { if (!d.text.trim()) { alert('Paste some text or choose a file.'); return; } openTextAsBook(d.title.trim() || 'Pasted text', d.text.slice(0, 1500000)); },
+  findfree: function (f, d) {
+    ui.lq2 = d.q.trim(); ui.free = []; ui.fmsg = 'Searching…'; render();
+    fetch('https://gutendex.com/books?search=' + encodeURIComponent(ui.lq2)).then(function (r) { return r.json(); }).then(function (j) {
+      ui.free = (j.results || []).filter(function (b) { var fm = b.formats || {}; return Object.keys(fm).some(function (k) { return /^text\/plain/.test(k); }); }).slice(0, 6).map(function (b, i) {
+        var fm = b.formats, k = Object.keys(fm).filter(function (x) { return /^text\/plain/.test(x); })[0];
+        return { i: i, title: b.title, author: (b.authors || []).map(function (a) { return a.name; }).join(', '), url: fm[k] };
+      });
+      ui.fmsg = ui.free.length ? '' : 'No free copy found. It is probably still in copyright, so see the audiobook links below.'; render();
+    }).catch(function () { ui.fmsg = 'Search failed. Check your connection. The audiobook links below still work.'; render(); });
+  },
   olsearch: function (f, d) {
     ui.olMsg = 'Searching…'; ui.ol = []; render();
     fetch('https://openlibrary.org/search.json?limit=8&fields=title,author_name,first_publish_year,number_of_pages_median&q=' + encodeURIComponent(d.q))
@@ -6139,12 +6250,14 @@ var CHG = {
   goal: function (t) { S.goal = Math.max(1, num(t.value) | 0); save(); render(); },
   daily: function (t) { S.daily = Math.max(1, num(t.value) | 0); save(); render(); },
   theme: function (t) { S.theme = t.value; save(); render(); },
+  rchsel: function (t) { gotoChapter(+t.value, false); },
   rfont: function (t) { S.reader.font = t.value; save(); render(); }, rbg: function (t) { S.reader.bg = t.value; save(); render(); },
   rsize: function (t) { S.reader.size = +t.value; save(); render(); }, rlh: function (t) { S.reader.lh = +t.value; save(); render(); },
   rrate: function (t) { S.reader.rate = +t.value; save(); },
   readerfile: function (t) {
     var f = t.files && t.files[0]; if (!f) return; var rd = new FileReader();
-    rd.onload = function () { S.reader.text = String(rd.result).slice(0, 1500000); S.reader.title = f.name.replace(/\.txt$/i, ''); S.reader.pos = 0; save(); render(); }; rd.readAsText(f);
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { openPdf(f); return; }
+    rd.onload = function () { openTextAsBook(f.name.replace(/\.txt$/i, ''), String(rd.result)); }; rd.readAsText(f);
   },
   import: function (t) {
     var f = t.files && t.files[0]; if (!f) return; var rd = new FileReader();
