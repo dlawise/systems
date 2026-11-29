@@ -5679,7 +5679,7 @@ var CSS = '.rc{--rc-bg:#faf8f4;--rc-fg:#222;--rc-card:#fff;--rc-muted:#777;--rc-
   '.rc .rc-rd{border-radius:12px;padding:16px;margin-top:8px}.rc .rc-rd.rc-paper{background:#fbf9f3;color:#222}.rc .rc-rd.rc-sepia{background:#f1e6cf;color:#4a3a22}' +
   '.rc .rc-rd.rc-dark{background:#1b1b1f;color:#d8d6d0}.rc .rc-rd.rc-night{background:#000;color:#b9b6ae}' +
   '.rc .rc-rd p{margin:0 0 1em;padding:2px 6px;border-radius:6px;cursor:pointer}.rc .rc-rd.rc-focus p{opacity:.38}.rc .rc-rd.rc-focus p.rc-on{opacity:1;background:rgba(122,79,214,.16)}' +
-  '.rc .rc-rd:not(.rc-focus) p.rc-on{background:rgba(122,79,214,.12)}';
+  '.rc .rc-rd:not(.rc-focus) p.rc-on{background:rgba(122,79,214,.12)}.rc .rc-s{border-radius:4px;cursor:pointer}.rc .rc-s.rc-sn{background:rgba(224,168,0,.38)}';
 
 CSS += '.rc .rc-bookrow{display:flex;gap:12px;align-items:flex-start}.rc .rc-bmain{flex:1 1 auto;min-width:0}.rc .rc-cover{flex:0 0 46px;height:62px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:"Fraunces",Georgia,serif;font-size:1.4rem;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}' +
   '.rc .rc-sub{display:flex;gap:6px;overflow-x:auto;margin:4px 0 12px;padding-bottom:4px}.rc .rc-sub .rc-chip{flex:0 0 auto;white-space:nowrap}' +
@@ -6005,10 +6005,30 @@ function openPdf(f) {
     }
     return next().then(function () { return pages; });
   }).then(function (pages) {
-    var all = pages.join('\n\n'); if (all.replace(/\s/g, '').length < 500) { ui.lmsg = 'This PDF has no readable text (it may be scanned pictures). Try a text version of the book.'; render(); return; }
+    var all = cleanPages(pages).join('\n\n'); if (all.replace(/\s/g, '').length < 500) { ui.lmsg = 'This PDF has no readable text (it may be scanned pictures). Try a text version of the book.'; render(); return; }
     var ch = splitChapters(all); ui.lmsg = '';
     return setDoc(title, ch, 0);
   }).catch(function (e) { ui.lmsg = (e && e.message === 'offline') ? 'The PDF reader could not load. Connect once to the internet, then try again.' : 'Could not read that PDF.'; render(); });
+}
+function cleanPages(pages) {
+  var norm = function (l) { return l.trim().toLowerCase().replace(/\d+/g, '#'); }, cnt = {}, n = pages.length;
+  var lines = pages.map(function (p) { return p.split('\n'); });
+  lines.forEach(function (ls) { var ne = ls.filter(function (l) { return l.trim(); }), edge = ne.slice(0, 2).concat(ne.slice(-2)), seen = {}; edge.forEach(function (l) { var k = norm(l); if (k.length < 70 && !seen[k]) { seen[k] = 1; cnt[k] = (cnt[k] || 0) + 1; } }); });
+  var th = Math.max(3, Math.round(n * 0.3));
+  return lines.map(function (ls) { return ls.filter(function (l) { var t = l.trim(); if (!t) return true; if (/^(page\s+)?\d{1,4}$/i.test(t) || /^[-\u2013\u2014]\s*\d+\s*[-\u2013\u2014]$/.test(t)) return false; if (n >= 6 && cnt[norm(l)] >= th && t.length < 70) return false; return true; }).join('\n').replace(/[\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+/g, '').replace(/\[\d{1,3}\]/g, ''); });
+}
+function scanPages(files) {
+  var say = function (m) { ui.lmsg = m; var el = root.querySelector('#rc-lmsg'); if (el) el.textContent = m; };
+  say('Loading the text reader…');
+  new Promise(function (res, rej) { if (global.Tesseract) return res(); var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.5/tesseract.min.js'; sc.onload = res; sc.onerror = function () { rej(new Error('offline')); }; document.head.appendChild(sc); })
+    .then(function () { return global.Tesseract.createWorker('eng'); })
+    .then(function (w) {
+      var out = [], i = 0;
+      var next = function () { if (i >= files.length) return w.terminate().then(function () { return out; }); say('Reading page ' + (i + 1) + ' of ' + files.length + '…'); return w.recognize(files[i]).then(function (r) { out.push(r.data.text.replace(/-\n(?=[a-z])/g, '')); i++; return next(); }); };
+      return next();
+    })
+    .then(function (out) { var all = out.join('\n\n'); if (all.replace(/\s/g, '').length < 40) { say('No text found. Try a flatter, brighter photo of the page.'); return; } ui.lmsg = ''; return openTextAsBook('Scan ' + iso(), all); })
+    .catch(function (e) { say(e && e.message === 'offline' ? 'The text reader could not load. Connect once to the internet, then try again.' : 'Could not read that photo.'); });
 }
 function openTextAsBook(title, text) { var ch = splitChapters(text); ui.lmsg = ''; return setDoc(title, ch, 0); }
 var SRC = function (q) { var e = encodeURIComponent(q); return [['Library app (Libby or BorrowBox)', 'https://www.google.com/search?q=' + encodeURIComponent(q + ' audiobook borrow library')], ['LibriVox (free, public domain)', 'https://librivox.org/search?q=' + e + '&search_form=advanced'], ['Audible', 'https://www.audible.co.uk/search?keywords=' + e], ['Libro.fm', 'https://libro.fm/search?q=' + e]]; };
@@ -6038,6 +6058,7 @@ function vReader2() {
     var q = ui.lq2 || '';
     var hh = '<div class="rc-card"><h3>Listen to a book</h3><p class="rc-muted">Open a PDF or text file of a book you own or that is in the public domain. It is split into chapters and read aloud one after another. The file stays on this device.</p>' +
       '<div class="rc-row"><input type="file" accept=".pdf,.txt,application/pdf,text/plain" data-change="readerfile"></div><div class="rc-muted rc-sm" id="rc-lmsg">' + esc(ui.lmsg || '') + '</div></div>' +
+      '<div class="rc-card"><h3>Scan pages of a physical book</h3><p class="rc-muted">Photograph one or more pages (choose several at once to read a whole chapter). The text is read from the photos on this device and then read aloud. Use good light and keep the page flat.</p><input type="file" accept="image/*" multiple data-change="scanfile"></div>' +
       '<form data-form="findfree" class="rc-card"><h3>Find a book</h3><p class="rc-muted">Search free public-domain books. Human-read recordings (LibriVox) play here by chapter; for other titles you get the text to read aloud, and links to borrow or buy the audiobook.</p><div class="rc-row"><input name="q" placeholder="Title or author" value="' + esc(q) + '" required><button class="rc-btn">Search</button></div>' +
       (ui.fmsg ? '<div class="rc-muted rc-sm">' + esc(ui.fmsg) + '</div>' : '') +
       (ui.lv || []).map(function (b) { return '<div class="rc-row" style="margin-top:8px"><div style="flex:1"><b>' + esc(b.title) + '</b><div class="rc-muted rc-sm">' + esc(b.author) + ' · read by volunteers · ' + esc(b.time) + ' · ' + b.secs.length + ' chapters</div></div><button type="button" class="rc-chip" data-act="lvplay" data-i="' + ui.lv.indexOf(b) + '">▶ Play here</button></div>'; }).join('') +
@@ -6052,16 +6073,18 @@ function vReader2() {
     '<select data-change="rbg">' + opt(0, 'paper', 'Paper', r.bg) + opt(0, 'sepia', 'Sepia', r.bg) + opt(0, 'dark', 'Dark', r.bg) + opt(0, 'night', 'Night', r.bg) + '</select></div>' +
     '<label class="rc-muted rc-sm">Text size</label><input type="range" min="14" max="34" value="' + r.size + '" data-change="rsize"><label class="rc-muted rc-sm">Line spacing</label><input type="range" min="1.3" max="2.3" step="0.1" value="' + r.lh + '" data-change="rlh">' +
     '<button type="button" class="rc-chip' + (r.focus ? ' rc-on' : '') + '" data-act="rfocus">Focus line</button>' +
-    '<button type="button" class="rc-chip" data-act="rdplay">▶ Read aloud</button><button type="button" class="rc-chip" data-act="rdpause">Pause</button><button type="button" class="rc-chip" data-act="rdstop">Stop</button>' +
-    '<label class="rc-muted rc-sm">Read-aloud speed</label><input type="range" min="0.6" max="1.8" step="0.1" value="' + r.rate + '" data-change="rrate">' +
-    '<div class="rc-muted rc-sm">Tap a paragraph to focus it and start from there. Select a word or phrase to save it.</div>' +
+    '<div class="rc-row" style="margin-top:8px"><button type="button" class="rc-chip" data-act="rsprev">⏮ Sentence</button><button type="button" class="rc-chip" data-act="rdplay">▶ Read aloud</button><button type="button" class="rc-chip" data-act="rdpause">Pause</button><button type="button" class="rc-chip" data-act="rsnext">Sentence ⏭</button><button type="button" class="rc-chip" data-act="rdstop">Stop</button></div>' +
+    '<label class="rc-muted rc-sm" id="rc-rl">Read-aloud speed: ' + r.rate + '×</label><input type="range" min="0.6" max="3" step="0.1" value="' + r.rate + '" data-change="rrate">' +
+    '<div class="rc-row"><select data-change="rvoice">' + voiceOpts() + '</select><select data-change="rsleep"><option value="0">Sleep timer: off</option><option value="10">10 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="-1">End of chapter</option></select></div>' +
+    '<div class="rc-muted rc-sm">Tap any sentence to start reading from it. Select a word or phrase to save it. For a more natural voice, pick an Enhanced or Premium one (on iPhone: Settings, Accessibility, Spoken Content, Voices).</div>' +
     '<button type="button" class="rc-chip" data-act="rdsavew" data-keepsel="1">Save selection as word</button>' +
     '<select id="rc-qbook"><option value="">Save as quote in…</option>' + S.books.map(function (b) { return '<option value="' + b.id + '">' + esc(b.title) + '</option>'; }).join('') + '</select>' +
     '<button type="button" class="rc-chip" data-act="rdsaveq" data-keepsel="1">Save selection as quote</button>' +
     '<button type="button" class="rc-chip" data-act="rdclear">Close text</button></div>';
   if ((r.chs || []).length > 1) h = '<div class="rc-card"><div class="rc-muted rc-sm">' + esc(r.title || '') + ' · chapter ' + ((r.ch || 0) + 1) + ' of ' + r.chs.length + '</div><select data-change="rchsel" style="width:100%">' + r.chs.map(function (t, i) { return '<option value="' + i + '"' + (i === (r.ch || 0) ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(String(t).slice(0, 60)) + '</option>'; }).join('') + '</select><div class="rc-row" style="margin-top:8px"><button type="button" class="rc-chip" data-act="rchprev">‹ Previous</button><button type="button" class="rc-chip" data-act="rchplay">▶ Play chapter</button><button type="button" class="rc-chip" data-act="rchnext">Next ›</button></div><div class="rc-muted rc-sm">It carries straight on to the next chapter when one ends. Keep the screen on: some phones stop the voice when locked.</div></div>' + h;
-  h += '<div class="rc-rd rc-' + r.bg + (r.focus ? ' rc-focus' : '') + '" id="rc-rd" lang="en" style="font-family:' + (fonts[r.font] || fonts.serif) + ';font-size:' + Math.round(r.size * (r.font === 'classic' ? 1.12 : 1)) + 'px;line-height:' + r.lh + '">' +
-    (r.title ? '<h3>' + esc(r.title) + '</h3>' : '') + ui.paras.map(function (p, i) { return '<p data-i="' + i + '"' + (i === r.pos ? ' class="rc-on"' : '') + '>' + esc(p) + '</p>'; }).join('') + '</div>';
+  ui.units = []; var parasHtml = ui.paras.map(function (p, i) { return '<p data-i="' + i + '"' + (i === r.pos ? ' class="rc-on"' : '') + '>' + splitSent(p).map(function (t) { var u = ui.units.length; ui.units.push({ k: i, t: t }); return '<span class="rc-s" data-u="' + u + '">' + esc(t) + '</span>'; }).join('') + '</p>'; }).join('');
+  h += '';
+  return h + '<div class="rc-rd rc-' + r.bg + (r.focus ? ' rc-focus' : '') + '" id="rc-rd" lang="en" style="font-family:' + (fonts[r.font] || fonts.serif) + ';font-size:' + Math.round(r.size * (r.font === 'classic' ? 1.12 : 1)) + 'px;line-height:' + r.lh + '">' + (r.title ? '<h3>' + esc(r.title) + '</h3>' : '') + parasHtml + '</div>';
   return h;
 }
 
@@ -6128,16 +6151,42 @@ function markP(k) {
   var el = root.querySelector('#rc-rd p[data-i="' + k + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 function stopTTS() { ui.ttsOn = false; ui.ttsId++; try { if ('speechSynthesis' in global) global.speechSynthesis.cancel(); } catch (e) {} }
-function speakFrom(i) {
+function splitSent(p) {
+  var m = String(p).match(/[^.!?\u2026]+(?:[.!?\u2026]+["'\u201d\u2019)\]]*|$)\s*/g) || [p], out = [];
+  m.forEach(function (x) { if (out.length && (out[out.length - 1].trim().length < 20)) out[out.length - 1] += x; else out.push(x); });
+  return out.filter(function (x) { return x.trim(); });
+}
+function voiceList() {
+  try { var v = global.speechSynthesis.getVoices().filter(function (x) { return /^en/i.test(x.lang); }); var sc = function (x) { return /premium|enhanced|neural|natural|siri/i.test(x.name + x.voiceURI) ? 0 : 1; };
+    return v.sort(function (a, b) { return sc(a) - sc(b) || a.name.localeCompare(b.name); }); } catch (e) { return []; }
+}
+function voiceOpts() { return '<option value="">Voice: default</option>' + voiceList().map(function (v) { return '<option value="' + esc(v.voiceURI) + '"' + (S.reader.voice === v.voiceURI ? ' selected' : '') + '>' + esc(v.name) + ' (' + esc(v.lang) + ')</option>'; }).join(''); }
+function pickVoice() { var id = S.reader.voice; if (!id) return null; return voiceList().filter(function (v) { return v.voiceURI === id; })[0] || null; }
+function markU(u) {
+  ui.u = u; var x = ui.units[u]; if (!x) return; markP(x.k);
+  root.querySelectorAll('#rc-rd .rc-s.rc-sn').forEach(function (e) { e.classList.remove('rc-sn'); });
+  var el = root.querySelector('#rc-rd .rc-s[data-u="' + u + '"]'); if (el) el.classList.add('rc-sn');
+}
+function speakFromUnit(u) {
   if (!('speechSynthesis' in global)) { alert('Read-aloud is not supported in this browser.'); return; }
-  stopTTS(); var id = ui.ttsId, paras = ui.paras || getParas(); ui.ttsOn = true; mediaSession();
+  stopTTS(); var id = ui.ttsId; ui.ttsOn = true; mediaSession(); var units = ui.units || [];
   var go = function (k) {
-    if (id !== ui.ttsId || !ui.ttsOn || k >= paras.length) { if (id === ui.ttsId) { ui.ttsOn = false; if (k >= paras.length && (S.reader.chs || []).length > (S.reader.ch || 0) + 1) gotoChapter((S.reader.ch || 0) + 1, true); } return; }
-    markP(k); var u = new global.SpeechSynthesisUtterance(paras[k]); u.rate = S.reader.rate || 1;
-    u.onend = function () { go(k + 1); }; u.onerror = function () { if (id === ui.ttsId) ui.ttsOn = false; };
-    global.speechSynthesis.speak(u);
+    if (id !== ui.ttsId || !ui.ttsOn) return;
+    if (ui.sleepAt > 0 && Date.now() > ui.sleepAt) { ui.sleepAt = 0; stopTTS(); return; }
+    if (k >= units.length) {
+      if (id !== ui.ttsId) return; ui.ttsOn = false;
+      if (ui.sleepAt === -1) { ui.sleepAt = 0; return; }
+      if ((S.reader.chs || []).length > (S.reader.ch || 0) + 1) gotoChapter((S.reader.ch || 0) + 1, true);
+      return;
+    }
+    markU(k); var ut = new global.SpeechSynthesisUtterance(units[k].t); ut.rate = S.reader.rate || 1; var v = pickVoice(); if (v) { ut.voice = v; ut.lang = v.lang; }
+    ut.onend = function () { go(k + 1); }; ut.onerror = function (ev) { if (id === ui.ttsId && !(ev && /interrupted|canceled/.test(ev.error || ''))) ui.ttsOn = false; };
+    global.speechSynthesis.speak(ut);
   };
-  go(i);
+  go(Math.max(0, u));
+}
+function speakFrom(k) {
+  var u = (ui.units || []).findIndex(function (x) { return x.k >= k; }); speakFromUnit(u < 0 ? 0 : u);
 }
 
 /* ---------- actions ---------- */
@@ -6224,6 +6273,8 @@ var ACT = {
   audprev: function () { var a = S.reader.aud; if (a && a.i > 0) { a.i--; a.pos = 0; audSave(a); render(); } },
   audnext: function () { var a = S.reader.aud; if (a && a.i < a.secs.length - 1) { a.i++; a.pos = 0; audSave(a); render(); } },
   audclose: function () { S.reader.aud = null; save(); render(); },
+  rsprev: function () { var u = (ui.u || 0) - 1; speakFromUnit(Math.max(0, u)); },
+  rsnext: function () { speakFromUnit(Math.min((ui.units || []).length - 1, (ui.u || 0) + 1)); },
   rchprev: function () { if ((S.reader.ch || 0) > 0) gotoChapter(S.reader.ch - 1, false); },
   rchnext: function () { if ((S.reader.chs || []).length > (S.reader.ch || 0) + 1) gotoChapter((S.reader.ch || 0) + 1, ui.ttsOn); },
   rchplay: function () { speakFrom(0); },
@@ -6294,7 +6345,10 @@ var CHG = {
   rchsel: function (t) { gotoChapter(+t.value, false); },
   rfont: function (t) { S.reader.font = t.value; save(); render(); }, rbg: function (t) { S.reader.bg = t.value; save(); render(); },
   rsize: function (t) { S.reader.size = +t.value; save(); render(); }, rlh: function (t) { S.reader.lh = +t.value; save(); render(); },
-  rrate: function (t) { S.reader.rate = +t.value; save(); },
+  rrate: function (t) { S.reader.rate = +t.value; save(); var l = root.querySelector('#rc-rl'); if (l) l.textContent = 'Read-aloud speed: ' + S.reader.rate + '×'; },
+  rvoice: function (t) { S.reader.voice = t.value; save(); try { var u = new global.SpeechSynthesisUtterance('This is how this voice sounds.'), v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } u.rate = S.reader.rate || 1; stopTTS(); global.speechSynthesis.speak(u); } catch (e) {} },
+  rsleep: function (t) { var m = +t.value; ui.sleepAt = m > 0 ? Date.now() + m * 60000 : (m === -1 ? -1 : 0); },
+  scanfile: function (t) { if (t.files && t.files.length) scanPages(Array.prototype.slice.call(t.files)); },
   readerfile: function (t) {
     var f = t.files && t.files[0]; if (!f) return; var rd = new FileReader();
     if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { openPdf(f); return; }
@@ -6307,6 +6361,8 @@ var CHG = {
 };
 
 function onClick(e) {
+  var sp = e.target.closest && e.target.closest('#rc-rd .rc-s[data-u]');
+  if (sp && root.contains(sp)) { var sel0 = global.getSelection ? global.getSelection().toString().trim() : ''; if (!sel0) { speakFromUnit(+sp.dataset.u); return; } }
   var p = e.target.closest && e.target.closest('#rc-rd p[data-i]');
   if (p && root.contains(p)) {
     var sel = global.getSelection ? global.getSelection().toString().trim() : ''; if (sel) return;
@@ -6334,6 +6390,7 @@ function onDown(e) { if (e.target.closest && e.target.closest('[data-keepsel]'))
 function mount(el) {
   if (!el) return; unmount(); root = el; load();
   root.addEventListener('click', onClick); root.addEventListener('submit', onSubmit); root.addEventListener('change', onChange);
+  try { global.speechSynthesis.addEventListener('voiceschanged', function () { if (ui.tab === 'reader' && !ui.ttsOn && root && root.querySelector('select[data-change=rvoice]')) { var sl = root.querySelector('select[data-change=rvoice]'); sl.innerHTML = voiceOpts(); } }); } catch (e) {}
   root.addEventListener('loadedmetadata', function (e) { if (e.target.id !== 'rc-aud') return; var a = S.reader.aud; e.target.playbackRate = audRate(); if (a && a.pos > 5) { try { e.target.currentTime = a.pos; } catch (x) {} } if (ui.audPlay) { ui.audPlay = false; var pr = e.target.play(); if (pr && pr.catch) pr.catch(function () {}); } }, true);
   root.addEventListener('timeupdate', function (e) { if (e.target.id !== 'rc-aud') return; var a = S.reader.aud, n = Date.now(); if (!a || n - (ui.audT || 0) < 4000) return; ui.audT = n; a.pos = Math.floor(e.target.currentTime); save(); }, true);
   root.addEventListener('ended', function (e) { if (e.target.id !== 'rc-aud') return; var a = S.reader.aud; if (a && a.i < a.secs.length - 1) { a.i++; a.pos = 0; ui.audPlay = true; audSave(a); render(); } }, true);
