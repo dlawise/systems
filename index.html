@@ -368,7 +368,7 @@
     <div class="eyebrow">A personal management system</div>
     <h1>Seasons</h1>
     <div class="by-line">by EiMAGiNE</div>
-    <p>Ten coordinates, one season at a time — scripture, reflection and everyday tasks arranged as a single, unhurried flow.</p>
+    <p>Twelve coordinates, one season at a time — scripture, reflection and everyday tasks arranged as a single, unhurried flow.</p>
   </header>
 </div>
 
@@ -530,7 +530,7 @@
 <div class="pt-guide-overlay" id="pt-guide-overlay"></div>
 
 <script>
-const COORD_LABELS = ['Theme','Focus','Movement','Function','Virtue','Response','Element','Orientation','Reflection','Outcome'];
+const COORD_LABELS = ['Theme','Focus','Movement','Function','Virtue','Response','Element','Orientation','Reflection','Outcome','Archetype','Foundation'];
 const COORD_DEFINITIONS = [
   "the season's central idea",
   "where attention is directed",
@@ -541,7 +541,9 @@ const COORD_DEFINITIONS = [
   "its natural correspondence",
   "direction and cycle",
   "the question it asks you",
-  "what it produces in you"
+  "what it produces in you",
+  "the role or pattern you embody this season",
+  "the foundation the season rests on, and the question that tests it"
 ];
 
 const SEASONS = [
@@ -549,25 +551,25 @@ const SEASONS = [
     piece:'♔ King', blurb:'Knows its position, and governs from it',
     metaDetail:'Archetype — Lion / Lamb / Eagle / Man',
     stage:'Vision', stageQuestion:'Who am I?', phases:['See','Conceive','Root'],
-    values:['Origin — authority','Focus — identity','Vision — see','Purpose — intent','Love — kindness','Justification — go','Earth — source','North — conceive','Who am I? Why am I?','Identity revealed and rooted']
+    values:['Origin — authority','Focus — identity','Vision — see','Purpose — intent','Love — kindness','Justification — go','Earth — source','North — conceive','Who am I? Why am I?','Identity revealed and rooted','Archetype \u2014 Lion / Lamb / Eagle / Man','Kingdom \u2014 representation']
   },
   { key:'winter', name:'Winter', months:'Dec – Feb', color:'winter',
     piece:'♟ Pawns', blurb:'Daily habits, incremental progress',
     metaDetail:'Formation — King / Pawn / Knight, Bishop, Rook / Queen',
     stage:'Values', stageQuestion:'How do I live?', phases:['Form','Establish','Stand'],
-    values:['Being — character','Discipline — formation','Values — stand','Principles — wisdom','Faith — hope','Righteousness — share','Water — essence','West — birth','How do I live?','Life formed and consistent']
+    values:['Being — character','Discipline — formation','Values — stand','Principles — wisdom','Faith — hope','Righteousness — share','Water — essence','West — birth','How do I live?','Life formed and consistent','Formation \u2014 King / Pawn / Knight, Bishop, Rook / Queen','Righteousness \u2014 alignment']
   },
   { key:'spring', name:'Spring', months:'Mar – May', color:'spring',
     piece:'♞♗♖', blurb:'Equip · extend · execute',
     metaDetail:'Activation — Solutions / Transformation / Expressions / Convenience',
     stage:'Mission', stageQuestion:'What do I do?', phases:['Activate','Serve','Release'],
-    values:['Creation — expression','Consistency — activation','Mission — move','Potential — power','Grace — mercy','Sanctification — serve','Fire — intention','South — grow','What do I do?','Purpose activated and released']
+    values:['Creation — expression','Consistency — activation','Mission — move','Potential — power','Grace — mercy','Sanctification — serve','Fire — intention','South — grow','What do I do?','Purpose activated and released','Activation \u2014 Solutions / Transformation / Expressions / Convenience','Glory \u2014 capacity']
   },
   { key:'summer', name:'Summer', months:'Jun – Aug', color:'summer',
     piece:'♛ Queen', blurb:'Widest reach, steadiest hand',
     metaDetail:'Governance — King / Prophet / Judge / Priest',
     stage:'Mandate', stageQuestion:'How do I govern and sustain?', phases:['Govern','Steward','Sustain'],
-    values:['Alignment — stewardship','Resilience — governance','Mandate — govern','Plan / predict — process','Peace — joy','Obedience — shine','Wind — will','East — sustain','How long do I sustain?','Life stewarded with peace and authority']
+    values:['Alignment — stewardship','Resilience — governance','Mandate — govern','Plan / predict — process','Peace — joy','Obedience — shine','Wind — will','East — sustain','How long do I sustain?','Life stewarded with peace and authority','Governance \u2014 King / Prophet / Judge / Priest','Fear of God \u2014 reverence']
   }
 ];
 /* Season names: "stages" (Vision, Values, Mission, Mandate; the default), "seasons" (Autumn...) or "phases" (Root, Stand, Release, Sustain).
@@ -701,7 +703,7 @@ function weekStartDate(weekNum){
   return d;
 }
 const SIG_DEFAULT = 'A DAY @ A TIME & N DEEDS';
-function sigText(){ const v = (LS.get('seasons-sig') || '').trim(); return v || SIG_DEFAULT; }
+function sigText(){ const v = (LS.get('seasons-sig') || '').trim(); return (!v || /^iAM \.\. RIGHTEOUSNESS/i.test(v)) ? SIG_DEFAULT : v; }   /* the four-line voice is the note's undertone, not the sign-off */
 function suggestedPostingDays(weekNum){
   // weekStartDate returns the Sunday the week starts on; Reveal, Reframe and Respond fall on Monday, Wednesday and Friday.
   const start = weekStartDate(weekNum);
@@ -712,8 +714,8 @@ function suggestedPostingDays(weekNum){
   return { reveal: fmt(1), reframe: fmt(3), respond: fmt(5) };
 }
 
-const COORD_ROTATION_ORDER = [4,0,7,2,9,5,1,8,3,6];
-function coordIndexForWeek(weekNum){ return COORD_ROTATION_ORDER[(weekNum-1) % COORD_ROTATION_ORDER.length]; }
+const COORD_ROTATION_ORDER = [4,0,7,8,2,5,1,10,3,11,6,9];   /* weeks 1-12 of every season: all twelve coordinates; week 13 (test week) returns to Reflection */
+function coordIndexForWeek(weekNum){ const n = ((weekNum - 1) % 13) + 1; return n > 12 ? 8 : COORD_ROTATION_ORDER[n - 1]; }
 const featuredCoordIndex = coordIndexForWeek(nowWeek);
 
 const LS = {
@@ -866,7 +868,7 @@ function renderCoordChips(){
 }
 function renderCoordList(){
   const s = SEASONS.find(x=>x.key===viewSeasonKey);
-  document.getElementById('coord-season-info').innerHTML = `<b>${s.stage}</b> — ${s.stageQuestion}<span class="meta-line">${s.phases.join(' → ')}</span><br><b>${s.piece}</b> — ${s.blurb}<span class="meta-line">${s.metaDetail}</span>`;
+  document.getElementById('coord-season-info').innerHTML = `<b>${s.stage}</b> — ${s.stageQuestion}<span class="meta-line">${s.phases.join(' → ')}</span><br><b>${s.piece}</b> — ${s.blurb}`;   /* the archetype/formation line is now coordinate 11 */
   const mount = document.getElementById('coord-list');
   mount.innerHTML = COORD_LABELS.map((label,i)=>`
     <div class="coord-row${i===featuredCoordIndex?' spotlight':''}" style="--coord-color:var(--${s.color})">
@@ -883,7 +885,7 @@ function renderCoordWheel(){
   const cx=190, cy=170, r=105, dotR=17, hubR=52;
   const colorVar = `var(--${s.color})`;
   const pts = COORD_LABELS.map((label,i)=>{
-    const angle = (-90 + i*36) * Math.PI/180;
+    const angle = (-90 + i*(360/COORD_LABELS.length)) * Math.PI/180;
     return { x:+(cx + r*Math.cos(angle)).toFixed(1), y:+(cy + r*Math.sin(angle)).toFixed(1), i };
   });
   const spokes = pts.map(p=>{
@@ -1066,9 +1068,11 @@ function renderWeekDetail(){
         <label class="share-toggle"><input type="checkbox" id="inc-respond" checked> Respond</label>
         <label class="share-toggle"><input type="checkbox" id="inc-fulltext" checked> Full text (KJV)</label>
         <label class="share-toggle"><input type="checkbox" id="inc-sig" checked> Signature</label>
-        <input type="text" id="sig-text" maxlength="40" value="${escA(sigText())}" aria-label="Signature text" style="flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--paper-raised);color:var(--ink);font:11.5px 'IBM Plex Mono',monospace;letter-spacing:.06em">
+        <input type="text" id="sig-text" maxlength="40" value="${escA(sigText())}" aria-label="Signature text" style="flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:var(--paper-raised);color:var(--ink);font:11.5px 'IBM Plex Mono',monospace;letter-spacing:.06em"
       </div>
-      <textarea class="share-note" id="share-personal-note" placeholder="Add a personal note (optional)…"></textarea>
+      <div class="share-toggles" style="margin-bottom:.4rem"><label class="share-toggle"><input type="checkbox" id="inc-lead" checked> Lead with a note</label><button type="button" class="share-action-btn secondary" id="lead-new" style="padding:5px 12px;font-size:11.5px">Another</button><span class="stage-suggest" style="margin:0" id="lead-hint">drawn from this week's season, coordinate, theme and verses</span></div>
+      <textarea class="share-note" id="share-lead-note" placeholder="A lead note drawn from the framework…"></textarea>
+      <textarea class="share-note" id="share-personal-note" placeholder="Closing note (optional)…"></textarea>
       <div class="share-card-wrap"><canvas class="share-card-canvas" id="share-canvas" width="1080" height="1080"></canvas></div>
       <div class="share-actions">
         <button class="share-action-btn primary" id="share-native-btn">Share image</button>
@@ -1101,9 +1105,44 @@ function wrapCanvasText(ctx, text, maxWidth){
   if(line) lines.push(line);
   return lines;
 }
+const VERSE_NOTES = {"Genesis 1:27": "Your worth was settled at creation, before any achievement could touch it.", "Psalm 139:14": "Speak of yourself with the gratitude you would give any masterpiece.", "Psalm 8:4-5": "Vast sky, small you, and yet noticed. Let that quiet the comparison.", "Jeremiah 1:5": "Your calling predates your doubts, so doubt is not the final word.", "Psalm 139:13": "Nothing about how you were made was an accident or an afterthought.", "Romans 8:29": "The direction of your formation is Christlikeness. Measure progress by that, not speed.", "1 Peter 2:9": "You are already chosen. Live today as someone with a purpose to declare.", "Ephesians 1:4-5": "Belonging came first. Nothing you do today has to earn it.", "1 Thessalonians 5:23": "No part of you sits outside his care: spirit, soul and body alike.", "Ephesians 2:10": "Good works were prepared for you ahead of time. Look for today's.", "Jeremiah 29:11": "Hope is a plan, not a mood. His intentions toward you are good.", "Philippians 2:13": "Even the wanting is his gift. Start small and let strength follow desire.", "1 John 4:9-10": "Love began on his side. You are responding, not trying to earn.", "Romans 5:8": "His love did not wait for your improvement. Receive it before you fix anything.", "John 15:9": "Remaining is the work: stay put in love and the rest follows.", "Psalm 25:9": "Humility makes you teachable. Ask before you assume.", "Psalm 32:8": "Counsel comes with attention attached. You are watched over, not left to guess.", "Psalm 37:23": "Your next step is already ordered. Take it without demanding the whole map.", "Psalm 144:4": "Brevity is not a threat. It is a reason to be deliberate.", "Psalm 90:12": "Wisdom is arithmetic: count the days and spend this one well.", "Colossians 4:5": "Today's opportunities expire. Choose one to use on purpose.", "Genesis 1:1": "Creating was his first act, so making things is a faithful way to resemble him.", "Exodus 31:3": "Skill can be a gift of the Spirit. Offer yours back to him.", "Isaiah 64:8": "Clay is patient with the process and with the hands shaping it.", "Matthew 7:24-25": "The storm tests the foundation, not the decoration. Invest in what is hidden.", "Proverbs 24:3-4": "Rooms fill slowly with understanding. Build the house one careful choice at a time.", "Luke 6:48": "Digging deep feels slow and looks like nothing. It is what holds.", "John 10:27": "Listening comes before following. Make room for quiet today.", "Isaiah 30:21": "Guidance often arrives as a correction mid-step. Stay attentive.", "Hebrews 3:15": "Obedience is a today decision. Do the one thing you have delayed.", "1 Corinthians 2:14": "Some things are only seen with the Spirit's eyes. Ask for them.", "John 14:26": "You do not have to hold it all in memory. The Teacher reminds.", "Romans 8:5": "Your life follows wherever your mind settles. Choose that place.", "Colossians 2:6-7": "Gratitude is how roots grow. Name three things before the day starts.", "Ephesians 3:17": "Depth comes from love, not effort. Settle in before you build.", "Psalm 1:3": "Fruit comes in season, from steady supply. Stay near the water.", "Galatians 2:20": "The self you are defending is not the one he is building.", "Romans 8:1": "Condemnation has no standing in Christ. Put the verdict down.", "Philippians 3:8": "Count the cost honestly, then see what knowing him outweighs.", "Proverbs 1:7": "Reverence is where learning starts. Cleverness comes second.", "Psalm 111:10": "Wisdom is practised, not merely admired. Do one wise thing.", "James 1:5": "Asking is not weakness, and he does not scold you for it.", "Colossians 3:12-14": "Dress for the day: patience and kindness first, love on top of it all.", "Galatians 5:22-23": "Fruit is grown, not forced. Tend the soil and the character follows.", "Ephesians 4:1": "Walk in a way that matches what you say you are called to.", "Romans 12:2": "Renewal happens in the mind first. Change what you rehearse.", "Philippians 2:5": "Approach your situation the way Christ would approach it.", "Hebrews 12:11": "Discipline is uncomfortable now and fruitful later. Look at the harvest.", "Proverbs 4:7": "Put understanding first on the list, even before everything you want.", "James 3:17": "Test your next decision against purity, peace and mercy.", "Psalm 119:105": "You need light for the next step, not the whole road.", "Hebrews 11:1": "Faith treats the unseen as real enough to act on.", "Romans 10:17": "Faith is fed by hearing. Give it something to hear today.", "2 Corinthians 5:7": "Take the step before the view clears.", "Proverbs 3:5-6": "Leaning on your own understanding is the habit to break today.", "Ecclesiastes 7:12": "Wisdom shields quietly. You may never see the trouble it prevented.", "Isaiah 26:4": "Rock-solid trust outlasts every mood. Lean on it today.", "John 8:32": "Freedom follows truth. Name the thing you have been avoiding.", "Ephesians 4:15": "Truth and love belong together. Say the hard thing kindly.", "Psalm 25:5": "Waiting all day is a posture of trust, not wasted time.", "Proverbs 18:21": "Words are seeds. Decide what you are planting before you speak.", "James 3:5": "Small words cause large fires. Think before the spark.", "Colossians 4:6": "Speak so that the listener feels seasoned, not scorched.", "Matthew 12:34": "Your speech reveals your storeroom. Fill it deliberately.", "Psalm 19:14": "Make your private thoughts fit to be heard by God.", "Ezekiel 36:26": "He replaces what has hardened. Ask for the softer heart.", "Galatians 6:7": "You are planting something today whether you plan to or not.", "Luke 6:38": "Generosity sets the measure that comes back. Give first.", "1 Corinthians 9:25": "Training now is for a prize that outlasts the effort.", "Galatians 6:9": "Weariness is not a signal to stop. Keep the quiet work going.", "Hebrews 12:1": "Name one weight you can put down today.", "Romans 6:13": "Your hands and mouth are tools. Decide whose work they do.", "Matthew 5:16": "People can only see what you do. Let it point past you.", "1 Timothy 4:12": "Age or inexperience is no excuse. Lead by example in small things.", "Titus 2:7": "Integrity is built from ordinary acts nobody applauds.", "James 2:17": "Belief that never moves is not yet faith. Do something today.", "Matthew 7:21": "Title is not obedience. Do what he has actually asked.", "Luke 6:46": "Pick one command you already know and do it.", "Proverbs 16:3": "Hand the work over first. Plans hold better when they start there.", "James 4:13-15": "Plan boldly and hold it loosely. Tomorrow is not guaranteed.", "Psalm 37:5": "Trust means letting go of the outcome after you have done your part.", "Psalm 23:1-3": "A shepherd leads at a walking pace. Rest is part of the route.", "Isaiah 58:11": "Dry seasons are not the end of the garden. He guides through them.", "John 14:6": "The way is a person. Follow him, not just a plan.", "Genesis 1:26-28": "Building and stewarding are part of your design, not a distraction.", "Exodus 35:31": "Craft done in the Spirit's skill is a form of worship.", "Colossians 1:16": "Everything you make belongs to a larger purpose than your own.", "Matthew 5:14": "Visibility is not pride when the light is his. Do not hide it.", "Philippians 2:15": "Stand out by being steady, not by being loud.", "John 15:8": "Fruit is the proof. Let this week produce something visible.", "Romans 12:6": "Your gift has a job. Find where it is needed today.", "1 Corinthians 12:4": "Stop comparing. Different gifts, one Source.", "2 Timothy 1:6": "Gifts cool when ignored. Use yours before it fades.", "Ephesians 2:8": "Even your faith is a gift. There is nothing to boast about, so rest.", "2 Corinthians 12:9": "Weakness is where his strength has room to show.", "Hebrews 4:16": "Come as you are, because the throne is one of grace.", "Zechariah 4:6": "Effort is not the engine. Spirit is.", "2 Timothy 1:7": "Fear is not from him. Power, love and a clear mind are.", "Romans 15:13": "Hope overflows when trust is the source, not circumstance.", "James 2:26": "Faith with no deeds is a body without breath.", "Hebrews 11:6": "Pleasing him starts with believing he rewards the seeking.", "Titus 3:8": "Good works are the natural outflow of trust. Pick one today.", "Isaiah 60:1": "Light has already come. Stand up into it.", "John 8:12": "Follow the light and the next step is visible.", "Ephesians 5:8": "You have been moved from darkness to light. Walk like it.", "Malachi 3:10": "He invites you to test him in giving. Start with what you can.", "John 15:5": "Branches do nothing apart from the vine. Stay connected first.", "2 Corinthians 9:10": "Seed for sowing and bread for eating both come from the same Giver.", "Romans 12:1": "Worship is the whole body, offered daily and ordinary.", "Psalm 40:8": "Delight, not duty, is the engine. Ask for the delight.", "Hebrews 13:21": "What he asks, he equips you to do.", "Proverbs 1:5": "Staying teachable is how the wise keep growing.", "2 Timothy 3:16": "Scripture teaches, corrects and trains. Let it do all three today.", "Hebrews 5:14": "Discernment is built by practice. Make one hard call well today.", "Matthew 28:19-20": "The sending comes with a promise of presence. Go, and he goes.", "Acts 1:8": "Witnessing runs on power given, not courage manufactured.", "Romans 10:15": "Good news needs carriers. Who could you tell?", "Matthew 6:33": "Order the priorities and the rest finds its place.", "Proverbs 4:23": "Everything flows downstream from the heart. Guard the source.", "James 4:8": "Drawing near is an act of the will. Move first.", "Colossians 3:15": "Let peace be the umpire for today's decisions.", "Romans 8:14": "Being led is the family mark. Follow the nudge.", "Psalm 119:165": "Love for his law steadies you when the path is rough.", "Luke 16:10": "Little tasks are the real test. Do the small thing well.", "1 Corinthians 4:2": "Stewardship is measured by faithfulness, not by size.", "Matthew 25:21": "Faithful with little is how you are trusted with more.", "Proverbs 21:5": "Diligence is slow, steady and rarely hurried. Plan, then work the plan.", "Proverbs 19:21": "Hold your plans lightly. His purpose is the one that stands.", "Psalm 20:4": "Desires brought to him are shaped by him. Bring yours.", "Proverbs 16:9": "You draw the route and he directs the steps. Keep both in view.", "Isaiah 46:10": "He sees the ending already. That frees you to focus on today.", "Psalm 33:11": "His purposes outlast every plan you can make.", "Nehemiah 8:10": "Joy is fuel. Do not run on fumes.", "Psalm 16:11": "Presence is where joy is found. Go there first.", "James 1:2": "Trials are not wasted when they train endurance.", "Ecclesiastes 3:1": "This is a season. Do what it asks without borrowing the next one.", "Romans 8:28": "Even this is being woven toward good. Hold on to that.", "Psalm 31:15": "Your timing is in better hands than yours.", "Daniel 12:3": "Those who guide others toward right living shine longest.", "Proverbs 22:29": "Skill earns standing. Sharpen yours.", "1 Timothy 4:7": "Discipline is the doorway to godliness. Train deliberately.", "Matthew 11:28": "Weariness is an invitation, not a failure. Come and rest.", "Mark 6:31": "Rest is part of the work. Step away for a little while.", "Psalm 46:10": "Stillness comes before knowing. Be quiet for one minute.", "John 10:10": "Abundance is the intent. Look for it in ordinary things.", "2 Corinthians 9:8": "Grace is not rationed. You have enough for every good work.", "Philippians 4:19": "Need is where provision meets you. Name yours.", "1 Corinthians 15:58": "Steadfastness is never wasted. Keep going.", "2 Timothy 4:7-8": "Finishing well is the goal. Keep faith to the end.", "Colossians 3:23": "Work as for the Lord and ordinary tasks become offerings.", "Hebrews 10:24-25": "Encouragement is a deliberate act. Prompt someone to do good.", "Proverbs 27:17": "Growth needs friction from someone honest. Seek them out.", "Galatians 6:2": "Carrying another's load is how love fulfils the law.", "2 Timothy 2:2": "What you have learned is meant to be passed on. Pick someone.", "Psalm 78:4": "Tell what you have seen him do. The next generation is listening.", "Deuteronomy 6:7": "Faith is taught in the ordinary rhythm of the day, not just on Sundays."};
+function leadVariants(w, s){
+  const ci = coordIndexForWeek(w.w), cl = COORD_LABELS[ci], cvRaw = (s.values && s.values[ci]) || '';
+  const parts = cvRaw.split(' — '), first = (parts[0] || '').toLowerCase();
+  const cv = (parts.length > 1 && (first === String(s.stage || '').toLowerCase() || first === s.name.toLowerCase() || first === cl.toLowerCase())) ? parts[1] : cvRaw;   /* never repeat the season word */
+  const N = r => VERSE_NOTES[r] || '', rows = getCurrentRows(w), one = rows.length === 1 ? rows[0].label : '';
+  const fnd = ci === 11 ? FOUNDATIONS.find(f => f.name.toLowerCase() === first) : null;
+  const bridge = fnd ? `This week's foundation is ${fnd.name}: ${fnd.question}` : `This week's ${cl.toLowerCase()}: ${cv}${/[.?!]$/.test(cv) ? '' : '.'}`;
+  /* undertone of the voice: iAM .. RIGHTEOUSNESS · ProcessiNChrisT .. INDEED · A DAY @ A TIME & IN DEEDS · #pendingpossibilities #goodworks */
+  const si = Math.max(0, SEASONS.indexOf(s)), nIn = w.w - 13 * si, phase = (s.phases || [])[nIn <= 4 ? 0 : (nIn <= 9 ? 1 : 2)] || '';
+  const stage = s.stage || s.name, forming = { autumn: 'conceiving', winter: 'forming', spring: 'activating', summer: 'stewarding' }[s.key] || 'forming';
+  const DOIT = { See: 'See it', Conceive: 'Conceive it', Root: 'Root it', Form: 'Form it', Establish: 'Establish it', Stand: 'Stand on it', Activate: 'Activate it', Serve: 'Serve with it', Release: 'Release it', Govern: 'Govern it', Steward: 'Steward it', Sustain: 'Sustain it' };
+  /* each closing line is built from this week's own stage, question and phase, in the voice of the four lines */
+  const ID = [`${stage} answers "${s.stageQuestion}" from identity: righteous in Christ, so begin there.`];
+  const PR = [`This is the ${phase} phase of ${stage}: a process in Christ, and indeed it is underway.`];
+  const DD = [`${DOIT[phase] || phase} with one good deed today, a day at a time.`];
+  const PP = [`What is still ${forming} in you is pending possibility, not delay.`];
+  const at = (arr) => arr[0];
+  const overlapN = (a, b) => { const A = new Set(String(a).toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(x => x.length > 3)), B = new Set(String(b).toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(x => x.length > 3)); let n = 0; A.forEach(x => { if(B.has(x)) n++; }); return n; };
+  const words = t => new Set(String(t).toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(x => x.length > 3));
+  const overlap = (a, b) => { const A = words(a), B = words(b); let n = 0; A.forEach(x => { if(B.has(x)) n++; }); return n / Math.max(1, Math.min(A.size, B.size)); };
+  const pick = one === 'REVEAL' ? w.r : one === 'REFRAME' ? w.f : one === 'RESPOND' ? w.s : '';
+  let v;
+  if(pick && N(pick)){
+    const u = one === 'REVEAL' ? at(ID, N(pick)) : one === 'REFRAME' ? at(PR, N(pick)) : at(DD, N(pick));
+    v = [`${N(pick)} ${u}`, `${s.name} asks: ${s.stageQuestion} ${N(pick)} ${at(PP, N(pick))}`, `${N(pick)} ${bridge}`];
+  }
+  else if(N(w.r) && N(w.f) && N(w.s)){
+    const pairs = [[w.r, w.s], [w.r, w.f], [w.f, w.s]].sort((a, b) => overlap(N(a[0]), N(a[1])) - overlap(N(b[0]), N(b[1])));   /* least repetitive pairing first */
+    v = [`${N(w.r)} ${at(ID, N(w.r))}`, `${N(w.f)} ${at(PR, N(w.f))}`, `${N(w.s)} ${at(DD, N(w.s))}`, `${s.name} asks: ${s.stageQuestion} ${N(pairs[0][0])} ${at(PP, N(pairs[0][0]))}`, `${N(w.f)} ${bridge}`];
+  } else v = [`${s.name} asks: ${s.stageQuestion} This week the answer is ${w.t}, seen through ${cl.toLowerCase()}: ${cv}.`];
+  return v.filter(Boolean);
+}
 async function buildShareText(w, s){
   const lines = [];
   if(document.getElementById('inc-title').checked) lines.push(`${w.t} — Week ${String(w.w).padStart(2,'0')}, ${s.name}`);
+  const leadEl = document.getElementById('share-lead-note'), leadOn = document.getElementById('inc-lead');
+  if(leadEl && leadOn && leadOn.checked && leadEl.value.trim()) lines.push('', leadEl.value.trim(), '');
   const includeFullText = document.getElementById('inc-fulltext').checked;
   const verseRows = [];
   if(document.getElementById('inc-reveal').checked) verseRows.push(['Reveal', w.r]);
@@ -1175,6 +1214,12 @@ function paintCard(ctx, W, H, w, s, rows, includeFullText, hasPhoto, measureOnly
     wrapCanvasText(ctx, w.t, W - pad*2).forEach(line=>{ if(!measureOnly) ctx.fillText(line, pad, y); y += 72; });
     y += 26;
   }
+  const leadEl = document.getElementById('share-lead-note'), leadOn = document.getElementById('inc-lead'), leadTxt = (leadEl && leadOn && leadOn.checked) ? leadEl.value.trim() : '';
+  if(leadTxt){
+    ctx.fillStyle = textMain; ctx.font = 'italic 36px Georgia, serif';
+    wrapCanvasText(ctx, leadTxt, W - pad*2).forEach(line=>{ if(!measureOnly) ctx.fillText(line, pad, y); y += 50; });
+    y += 34;
+  }
   rows.forEach(row=>{
     ctx.fillStyle = textAccent; ctx.font = '500 22px "IBM Plex Mono", monospace';
     if(!measureOnly) ctx.fillText(row.label, pad, y);
@@ -1200,11 +1245,15 @@ function paintCard(ctx, W, H, w, s, rows, includeFullText, hasPhoto, measureOnly
   const sigBox = document.getElementById('inc-sig');
   if(sigBox && sigBox.checked){
     y += note ? 40 : 24;
-    ctx.fillStyle = textAccent; ctx.font = '500 26px "IBM Plex Mono", monospace';
-    if('letterSpacing' in ctx) ctx.letterSpacing = '3px';
-    if(!measureOnly) ctx.fillText(sigText(), pad, y);
-    if('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    y += 24;
+    sigText().split('\n').filter(l=>l.trim()).forEach((ln, li)=>{
+      const tag = ln.trim().charAt(0) === '#';
+      ctx.fillStyle = tag ? textFaint : textAccent; ctx.font = tag ? '500 24px "IBM Plex Mono", monospace' : '500 26px "IBM Plex Mono", monospace';
+      if('letterSpacing' in ctx) ctx.letterSpacing = tag ? '1px' : '3px';
+      if(!measureOnly) ctx.fillText(ln.trim(), pad, y);
+      if('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      y += tag ? 34 : 40;
+    });
+    y -= 10;
   }
   y += 30;
   const footerReserve = 76;
@@ -1328,6 +1377,15 @@ function initShare(w, s){
   document.getElementById('stage-suggest').textContent = `Suggested cadence — Reveal ${suggest.reveal} · Reframe ${suggest.reframe} · Respond ${suggest.respond}`;
   const defaultBtn = document.querySelector('#stage-quick button[data-stage="all"]');
   if(defaultBtn) defaultBtn.classList.add('active');
+  let leadIdx = 0;
+  const leadEl = document.getElementById('share-lead-note');
+  function leadFill(force){ if(!leadEl) return; if(force || !leadEl.dataset.edited){ const v = leadVariants(w, s); leadEl.value = v[leadIdx % v.length]; if(force) delete leadEl.dataset.edited; } }
+  leadFill(true);
+  if(leadEl){
+    leadEl.addEventListener('input', ()=>{ leadEl.dataset.edited = '1'; drawShareCard(w, s); });
+    document.getElementById('inc-lead').addEventListener('change', ()=>drawShareCard(w, s));
+    document.getElementById('lead-new').addEventListener('click', ()=>{ leadIdx++; leadFill(true); drawShareCard(w, s); });
+  }
   function setStage(stage){
     const map = { reveal:[true,false,false], reframe:[false,true,false], respond:[false,false,true], all:[true,true,true] };
     const [r,f,resp] = map[stage];
@@ -1335,6 +1393,7 @@ function initShare(w, s){
     document.getElementById('inc-reframe').checked = f;
     document.getElementById('inc-respond').checked = resp;
     document.querySelectorAll('#stage-quick button').forEach(b=> b.classList.toggle('active', b.getAttribute('data-stage')===stage));
+    leadFill(false);
     drawShareCard(w, s);
   }
   document.querySelectorAll('#stage-quick button').forEach(btn=>{
@@ -2924,7 +2983,9 @@ try{
     'What does this season\u2019s element say about where I am?',
     'Which direction am I facing, and what cycle am I in?',
     'What is this season asking me, and what is my honest answer?',
-    'What is being produced in me, and is it what I intended?'
+    'What is being produced in me, and is it what I intended?',
+    'Which role or pattern am I being asked to embody this week?',
+    'What is this work resting on, and does it pass the test of that foundation?'
   ];
   function el(tag, cls, text){ var x = document.createElement(tag); if(cls) x.className = cls; if(text) x.textContent = text; return x; }
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
@@ -6836,7 +6897,7 @@ try{
    Instead of ten tall rows, the card now shows ONE coordinate at a time in a focus card (this week's by default),
    with its value across all four seasons underneath (this replaces the "Across the year" dropdown).
    Tap a dot on the wheel, or any tile in the grid, to look at another coordinate; use the arrows to step through them.
-   The season picker, wheel and the ten coordinates are the same ones as before; only the layout changed.
+   The season picker, wheel and the twelve coordinates are the same ones as before; only the layout changed.
    Nothing is stored or removed. */
 window.__SU = window.__SU || { ok:[], fail:[] };
 try{
