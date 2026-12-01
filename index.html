@@ -3330,6 +3330,29 @@ try{
     var e = EX[id];
     return '<div class="cal-infop"><div class="cal-infoh">What it does</div><div>' + INFO[id] + '</div><div class="cal-infoh">Works</div><div>' + e.n + '</div><div class="cal-infoh">How to do it</div><div>' + e.tip + '</div></div>';
   }
+  /* short guided warm-up (about 2 min) and cool-down (about 1.5 min), matched to the day's session */
+  var WARM = {
+    U:[['March or jacks',30],['Arm circles',20,'Big slow circles, forward then back'],['Cat-cow',20,'On hands and knees, arch and round your back slowly'],['Easy slow push-ups',25,'Half effort, to wake up the chest and shoulders'],['Shoulder rolls',20]],
+    L:[['March or jacks',30],['Leg swings, left',15,'Hold something steady, swing front to back'],['Leg swings, right',15],['Easy squats',25,'Slow and shallow, just to loosen up'],['Hip circles',20]],
+    C:[['March in place',25],['Cat-cow',25,'On hands and knees, arch and round your back slowly'],['Torso twists',20,'Feet apart, rotate gently side to side'],['Slow dead bugs',25,'On your back, opposite arm and leg lower slowly']],
+    F:[['Jacks',30],['Arm circles',20],['Easy squats',25],['Inchworm walk-outs',25,'Hands walk out to a plank, then walk back']],
+    K:[['March, then jacks',30],['Leg swings, left',15],['Leg swings, right',15],['Arm circles',20],['Easy squats',20]]
+  };
+  var COOL = {
+    U:[['Chest stretch, hands clasped behind',20],['Triceps stretch, left arm',15],['Triceps stretch, right arm',15],["Child's pose",25,'Knees wide, arms forward, rest your forehead down'],['Slow breaths',15]],
+    L:[['Quad stretch, left',20,'Hold your ankle to your glute, knees together'],['Quad stretch, right',20],['Hamstring stretch, left',20,'Heel forward, hinge at the hips with a flat back'],['Hamstring stretch, right',20],['Slow breaths',10]],
+    C:[['Cobra or sphinx',25,'Lie face down and press up gently through your hands'],["Child's pose",25],['Lying twist, left',15],['Lying twist, right',15],['Slow breaths',10]],
+    F:[['Quad stretch, left',15],['Quad stretch, right',15],['Chest stretch',20],["Child's pose",25],['Slow breaths',15]],
+    K:[['Slow walk or march',30],['Quad stretch, left',15],['Quad stretch, right',15],['Hamstring stretch, each side',20],['Slow breaths',10]]
+  };
+  function flowSteps(kind, sess){ var T = kind === 'cool' ? COOL : WARM; return T[sess] || T.F; }
+  function flowTotal(st){ return st.reduce(function(a, x){ return a + x[1]; }, 0); }
+  function flowPanel(kind, sess){
+    var st = flowSteps(kind, sess), tot = flowTotal(st);
+    return '<div class="cal-infop"><div class="cal-infoh">' + (kind === 'cool' ? 'Cool-down' : 'Warm-up') + ' \u00b7 about ' + (Math.round(tot / 30) / 2) + ' min</div>' +
+      st.map(function(x){ return '<div>' + x[0] + ' <span style="color:var(--ink-faint)">' + x[1] + 's</span>' + (x[2] ? '<div style="font-size:12px;color:var(--ink-faint)">' + x[2] + '</div>' : '') + '</div>'; }).join('') +
+      '<div class="cal-row" style="margin-top:8px"><button class="cal-mini" data-act="flow" data-kind="' + kind + '" data-sess="' + sess + '">Start guided ' + (kind === 'cool' ? 'cool-down' : 'warm-up') + '</button></div></div>';
+  }
   function vidPanel(s, key){
     var q = encodeURIComponent(vidQuery(s, key)), has = !!s.video[key];
     return '<div style="margin-top:8px">' + (key.indexOf('__') === 0 || s.video[key] ? '' : '<div class="cal-adv" style="margin:0 0 6px">Showing: ' + EX[key].lad[lvOf(s, key)] + '</div>') + '<div id="cal-player"></div><div class="cal-adv" id="cal-vmsg"></div>' +
@@ -3389,9 +3412,9 @@ try{
     '.cal-tr{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:12.5px}.cal-tr span{flex:1;min-width:0}.cal-tr b{font:600 12px "IBM Plex Mono",monospace;min-width:34px;text-align:right;color:var(--ink-faint)}.cal-tr b.up{color:var(--pc-body,var(--ink))}.cal-mini.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}' +
     '.cal-adv{font-size:12px;color:var(--ink-soft);margin-top:6px}' +
     '#cal-timer{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:80;display:none;align-items:center;gap:10px;background:var(--ink);color:var(--paper);border-radius:14px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.28);max-width:calc(100vw - 24px)}' +
-    '#cal-timer.show{display:flex}#cal-timer .tl{font-size:11px;opacity:.8;max-width:120px;line-height:1.25}#cal-timer .tt{font:600 22px "IBM Plex Mono",monospace;min-width:58px;text-align:center}' +
+    '#cal-timer.show{display:flex}#cal-timer .tl{font-size:11px;opacity:.9;max-width:150px;line-height:1.25}#cal-timer .tt{font:600 22px "IBM Plex Mono",monospace;min-width:58px;text-align:center}' +
     '#cal-timer button{font:11px "IBM Plex Mono",monospace;border:1px solid rgba(255,255,255,.35);background:none;color:var(--paper);border-radius:8px;padding:7px 9px;cursor:pointer}' +
-    '#cal-timer.done{background:var(--accent)}@media(max-width:859px){#cal-timer{bottom:calc(5rem + env(safe-area-inset-bottom))}}' +
+    '#cal-timer.done{background:var(--accent)}@media(max-width:859px){#cal-timer{bottom:calc(5rem + env(safe-area-inset-bottom));left:12px;right:84px;transform:none;max-width:none;gap:8px}#cal-timer .tl{flex:1;max-width:none}#cal-timer button{padding:7px 8px}}' +
     '.cal-cell{width:15px;height:15px;border-radius:4px;border:1px solid var(--line);display:inline-block}.cal-cell.on{background:var(--ink);border-color:var(--ink)}.cal-cell.miss{border:1.5px solid var(--accent)}.cal-cell.today{outline:2px solid var(--ink-faint);outline-offset:1px}.cal-cell.fut{opacity:.35}' +
     '.cal-tab{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:10px}.cal-tab>summary{font-family:"Fraunces",serif;font-size:12.5px;font-weight:500;cursor:pointer}' +
     '.cal-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}.cal-tbl td,.cal-tbl th{text-align:left;padding:4px 6px;border-top:1px solid var(--line)}.cal-tbl th{font-weight:500;color:var(--ink-faint)}';
@@ -3519,10 +3542,12 @@ try{
     var b = document.getElementById('cal-timer');
     if(b) return b;
     b = document.createElement('div'); b.id = 'cal-timer'; b.setAttribute('role', 'timer'); b.setAttribute('aria-live', 'polite');
-    b.innerHTML = '<span class="tl"></span><span class="tt">0:00</span><button type="button" data-t="minus"></button><button type="button" data-t="plus"></button><button type="button" data-t="stop">Skip</button>';
+    b.innerHTML = '<span class="tl"></span><span class="tt">0:00</span><button type="button" data-t="minus"></button><button type="button" data-t="plus"></button><button type="button" data-t="stop">Skip</button><button type="button" data-t="quit" style="display:none">End</button>';
     b.onclick = function(ev){
       var a = ev.target.getAttribute && ev.target.getAttribute('data-t'); if(!a) return;
-      var step = TM.mode === 'hold' ? 5 : 15;
+      var step = (TM.mode === 'hold' || TM.mode === 'flow') ? 5 : 15;
+      if(a === 'quit'){ endTimer(true); return; }
+      if(a === 'stop' && TM.mode === 'flow'){ nextFlow(); return; }
       if(a === 'plus' && TM.end) TM.end += step * 1000;
       if(a === 'minus' && TM.end) TM.end -= step * 1000;
       if(a === 'stop') endTimer(true);
@@ -3551,10 +3576,12 @@ try{
   function draw(){
     var b = tbar(), left = (TM.end - Date.now()) / 1000;
     b.querySelector('.tt').textContent = fmt(left);
-    b.querySelector('.tl').textContent = TM.phase === 'ready' ? 'Get ready' : TM.mode === 'hold' ? 'Hold' : 'Rest before the next set';
-    var step = TM.mode === 'hold' ? 5 : 15;
+    b.querySelector('.tl').textContent = TM.mode === 'flow' ? TM.flow[TM.fi][0] + ' (' + (TM.fi + 1) + '/' + TM.flow.length + ')' : TM.phase === 'ready' ? 'Get ready' : TM.mode === 'hold' ? 'Hold' : 'Rest before the next set';
+    var q = b.querySelector('[data-t=quit]'); if(q) q.style.display = TM.mode === 'flow' ? '' : 'none';
+    ['minus', 'plus'].forEach(function(n){ var x = b.querySelector('[data-t=' + n + ']'); if(x) x.style.display = TM.mode === 'flow' ? 'none' : ''; });
+    var step = (TM.mode === 'hold' || TM.mode === 'flow') ? 5 : 15;
     b.querySelector('[data-t=minus]').textContent = '−' + step; b.querySelector('[data-t=plus]').textContent = '+' + step;
-    b.querySelector('[data-t=stop]').textContent = TM.mode === 'hold' && TM.phase === 'run' ? 'Stop' : 'Skip';
+    b.querySelector('[data-t=stop]').textContent = TM.mode === 'hold' && TM.phase === 'run' ? 'Stop' : TM.mode === 'flow' ? 'Next' : 'Skip';
   }
   function setDone(msg){
     var b = tbar(); b.classList.add('done'); b.querySelector('.tl').textContent = msg; b.querySelector('.tt').textContent = '0:00';
@@ -3570,7 +3597,8 @@ try{
       var el = manual ? Math.round((Date.now() - started) / 1000) : TM.secs;
       if(el >= 5) fillNext(id, el);
       if(!manual){ alertUser(); setDone('Hold complete'); } else b.classList.remove('show', 'done');
-    } else if(mode === 'rest' && !manual){ alertUser(); setDone('Rest over. Next set.'); }
+    } else if(mode === 'flow' && !manual){ alertUser(); setDone(TM.flowName + ' done'); }
+    else if(mode === 'rest' && !manual){ alertUser(); setDone('Rest over. Next set.'); }
     else b.classList.remove('show', 'done');
   }
   function tick(){
@@ -3580,6 +3608,7 @@ try{
       if(sec <= 3 && TM.tk !== sec){ TM.tk = sec; tone(660, 0, 0.09, volume() * 0.8); }
       return;
     }
+    if(TM.mode === 'flow'){ nextFlow(); return; }
     if(TM.mode === 'hold' && TM.phase === 'ready'){
       TM.phase = 'run'; TM.runStart = Date.now(); TM.end = Date.now() + TM.secs * 1000; try{ if(navigator.vibrate) navigator.vibrate(120); }catch(e){} draw(); return;
     }
@@ -3591,6 +3620,18 @@ try{
     TM.end = Date.now() + (ready ? 3 : secs) * 1000; TM.runStart = Date.now();
     var b = tbar(); b.classList.remove('done'); b.classList.add('show'); draw(); wake(true);
     TM.iv = setInterval(tick, 250);
+  }
+  function startFlow(kind, sess){
+    var st = flowSteps(kind, sess); clearIv(); clearTimeout(TM.hideT); audio(); TM.tk = null;
+    TM.mode = 'flow'; TM.phase = 'run'; TM.id = null; TM.flow = st; TM.fi = 0; TM.flowName = kind === 'cool' ? 'Cool-down' : 'Warm-up'; TM.secs = st[0][1];
+    TM.end = Date.now() + (st[0][1] + 3) * 1000; TM.runStart = Date.now();
+    var b = tbar(); b.classList.remove('done'); b.classList.add('show'); draw(); wake(true); TM.iv = setInterval(tick, 250);
+  }
+  function nextFlow(){
+    if(TM.mode !== 'flow') return;
+    TM.fi++;
+    if(TM.fi >= TM.flow.length){ endTimer(false); return; }
+    TM.end = Date.now() + TM.flow[TM.fi][1] * 1000; TM.tk = null; tone(660, 0, 0.12, volume()); try{ if(load().vibe !== false && navigator.vibrate) navigator.vibrate(120); }catch(e){} draw();
   }
   function exFor(k, wk){ var S = SESS[k]; return (S.exB && wk % 2 === 0) ? S.exB : S.ex; }   /* odd weeks version A, even weeks version B */
   /* swap an exercise for today with another that trains the same area; it applies to that day only */
@@ -3696,7 +3737,7 @@ try{
     else if(!sess){ h += '<div class="empty-note">Rest day. Recovery is where the progress happens. A walk or light stretching is perfect.</div>'; }
     else {
       h += '<div class="entry-meta" style="margin-bottom:6px">' + SESS[sess].t + (SESS[sess].exB ? ' \u00b7 version ' + (wk % 2 === 0 ? 'B' : 'A') + ' this week (alternates weekly)' : '') + '</div>';
-      h += '<div class="cal-row"><button class="cal-mini" data-act="rest">Rest timer</button><button class="cal-mini" data-act="vid" data-id="__warm">' + (openVid === '__warm' ? 'Hide warm-up video' : 'Warm-up video') + '</button></div>' + (openVid === '__warm' ? vidPanel(s, '__warm') : '');
+      h += '<div class="cal-row"><button class="cal-mini" data-act="rest">Rest timer</button><button class="cal-mini" data-act="vid" data-id="__warm">' + (openVid === '__warm' ? 'Hide warm-up' : 'Warm-up \u00b7 2 min') + '</button></div>' + (openVid === '__warm' ? flowPanel('warm', sess) : '');
       var origIds = exFor(sess, wk);
       exList(s, sess, wk, t).forEach(function(id, xi){
         var e = EX[id], lv = lvOf(s, id), a = arr(s, t, id), last = lastTime(s, t, id), inputs = '';
@@ -3707,7 +3748,7 @@ try{
           '<div class="cal-row">' + inputs + '</div><div class="cal-adv" id="cal-adv-' + id + '">' + advice(s, t, id, P.sets) + '</div>' +
           '<div class="cal-row">' + (e.u === 'sec' ? '<button class="cal-mini" data-act="hold" data-id="' + id + '">Timer ' + holdTarget(s, t, id) + 's</button>' : '') + '<button class="cal-mini" data-act="vid" data-id="' + id + '">' + (openVid === id ? 'Hide video' : 'Watch') + '</button>' + (SWAPG.some(function(g){ return g.indexOf(id) >= 0 && g.length > 1; }) ? '<button class="cal-mini" data-act="swap" data-id="' + id + '">' + (id !== origIds[xi] ? 'Swapped \u00b7 next' : 'Swap') + '</button>' : '') + (lv > 0 ? '<button class="cal-mini" data-act="lv" data-id="' + id + '" data-d="-1">Easier</button>' : '') + (lv < e.lad.length - 1 ? '<button class="cal-mini" data-act="lv" data-id="' + id + '" data-d="1">Harder</button>' : '') + '</div>' + (openInfo === id ? infoPanel(id, lv) : '') + (openVid === id ? vidPanel(s, id) : '') + '</div>';
       });
-      h += '<div class="cal-row"><button class="cal-mini" data-act="vid" data-id="__cool">' + (openVid === '__cool' ? 'Hide cool-down video' : 'Cool-down video') + '</button></div>' + (openVid === '__cool' ? vidPanel(s, '__cool') : '');
+      h += '<div class="cal-row"><button class="cal-mini" data-act="vid" data-id="__cool">' + (openVid === '__cool' ? 'Hide cool-down' : 'Cool-down \u00b7 1.5 min') + '</button></div>' + (openVid === '__cool' ? flowPanel('cool', sess) : '');
     }
     h += '<details class="stretch-block" style="border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:14px"><summary style="font-family:\'Fraunces\',serif;font-size:12.5px;font-weight:500;cursor:pointer">Starting profile</summary>' + profileHTML(s) + '<button class="mark-btn" data-act="apply">Apply to my plan</button><div style="font-size:11.5px;color:var(--ink-faint);margin-top:6px">Applying resets your exercise variations to the profile defaults. Your logged reps are kept.</div></details>';
     h += '<details class="stretch-block" style="border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:10px"><summary style="font-family:\'Fraunces\',serif;font-size:12.5px;font-weight:500;cursor:pointer">How this plan works</summary><ul style="margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.6;color:var(--ink-soft)">' +
@@ -3750,7 +3791,7 @@ try{
     }
     h += '</div></div>';
     m.innerHTML = h;
-    if(openVid) mountPlayer(openVid);
+    if(openVid && openVid.indexOf('__') !== 0) mountPlayer(openVid);
   }
 
   function onClick(ev){
@@ -3758,6 +3799,7 @@ try{
     var s = load(), t = ptFmtDate(new Date()), a = b.dataset.act, id = b.dataset.id;
     if(a === 'vid'){ openVid = (openVid === id) ? null : id; render(); return; }
     if(a === 'info'){ openInfo = (openInfo === id) ? null : id; render(); return; }
+    if(a === 'flow'){ startFlow(b.dataset.kind, b.dataset.sess); return; }
     if(a === 'hold'){ begin('hold', holdTarget(s, t, id), id, true); return; }
     if(a === 'rest'){ begin('rest', 60, null, false); return; }
     if(a === 'pause'){ s.paused = t; }
@@ -9002,6 +9044,7 @@ try{ (function(){
   var mcss = document.createElement('style'); mcss.id = 'mobile-fit';
   /* iPhone: 16px fields stop Safari zooming in on focus; larger touch targets; keep inside the safe areas */
   mcss.textContent = '@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:16px!important}button,.button,select{min-height:36px}input[type=checkbox],input[type=radio]{min-width:22px;min-height:22px}html{-webkit-text-size-adjust:100%}body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}}';
+  mcss.textContent += 'input,textarea,select{scroll-margin-block:140px}';
   document.head.appendChild(mcss);
   var mount = document.getElementById('sf-mount');
   var st = { tab:'status', trash:[], snaps:[], hist:null, view:null, msg:'', busy:false };
