@@ -2108,7 +2108,7 @@ function ptLevelChips(selected, idPrefix){
 function ptRenderOverview(){
   const mount = document.getElementById('body-overview');
   if(!mount) return;
-  if(!ptState){ mount.innerHTML = `<div class="empty-note">No program set up yet — choose a level below to begin.</div>`; return; }
+  if(!ptState){ mount.innerHTML = ''; return; }
   const dates = Object.keys(ptState.logs).filter(d=>ptState.logs[d].complete).sort();
   const latestDate = dates[dates.length-1];
   const streak = ptComputeStreak();
@@ -7081,6 +7081,7 @@ try{
     return fetch(f.raw_url).then(function(r){ return r.text(); });
   }
   function fileName(k){ return k + '.enc.json'; }
+  window.__syncApi = { cfg:cfg, gh:gh, readFile:readFile, deriveKey:deriveKey, open:open, unb64:unb64, fileName:fileName, FNAME:FNAME };
 
   /* ---------- change tracking: when did each item last change on this device? ---------- */
   function detect(){
@@ -8738,6 +8739,352 @@ try{
  window.__SU.ok.push('Lean H: verse of the day, learn lines');
 }catch(e){ window.__SU.fail.push(['Lean H', String(e && e.message || e)]); if(window.console) console.error('Lean H', e); }
 
+
+
+/* ===== Safety net: recently deleted, daily copies, sync history, folder copy, readable export ===== */
+try{ (function(){
+  var DB = 'seasons-safe', KEEP_DAYS = 14, TRASH_DAYS = 30, TRASH_MAX = 300, FOLDER_KEY = 'seasons-safe-folder';
+  var TRACK = ['seasons-journal-entries','seasons-learning-entries','seasons-domain-tasks','seasons-goals'];
+  var NAMES = { 'seasons-completed-weeks':'Completed weeks','seasons-journal-entries':'Journal','seasons-domain-tasks':'Tasks','seasons-learning-entries':'Learning entries','seasons-learning-weekly':'Learning weekly','seasons-learning-season':'Learning season','seasons-pt-state':'Body routine','seasons-goals':'Goals and practice','rc_v1':'Reading','seasons-profile':'About me','seasons-names':'Names','seasons-compass':'Compass','seasons-recall':'Recall','seasons-measures':'Measures','seasons-posts':'Posts','seasons-sig':'Signature' };
+  function nm(k){ return NAMES[k] || k.replace(/^seasons-/, ''); }
+  var ls = window.localStorage, origSet = Storage.prototype.setItem, busy = false;
+  function two(n){ return (n < 10 ? '0' : '') + n; }
+  function dayOf(t){ var d = new Date(t || Date.now()); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+  function stamp(t){ var d = new Date(t); return dayOf(t) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  function jp(t){ try{ return JSON.parse(t); }catch(e){ return undefined; } }
+
+  /* ---------- IndexedDB ---------- */
+  var dbp = null;
+  function idb(){
+    if(dbp) return dbp;
+    dbp = new Promise(function(res, rej){
+      if(!window.indexedDB) return rej(new Error('No IndexedDB'));
+      var r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = function(){ var d = r.result; d.createObjectStore('snaps', { keyPath:'id' }); d.createObjectStore('trash', { keyPath:'tid' }); d.createObjectStore('kv', { keyPath:'k' }); };
+      r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); };
+    });
+    return dbp;
+  }
+  function tx(store, mode, fn){
+    return idb().then(function(db){ return new Promise(function(res, rej){
+      var t = db.transaction(store, mode), out = fn(t.objectStore(store));
+      t.oncomplete = function(){ res(out && out.result); }; t.onerror = t.onabort = function(){ rej(t.error); };
+    }); });
+  }
+  function all(store){ return tx(store, 'readonly', function(s){ return s.getAll(); }).then(function(x){ return x || []; }); }
+  function put(store, v){ return tx(store, 'readwrite', function(s){ return s.put(v); }); }
+  function del(store, k){ return tx(store, 'readwrite', function(s){ return s.delete(k); }); }
+  function kvGet(k){ return tx('kv', 'readonly', function(s){ return s.get(k); }).then(function(r){ return r && r.v; }); }
+  function kvSet(k, v){ return put('kv', { k:k, v:v }); }
+
+  /* ---------- what counts as your data ---------- */
+  function skip(k){ return /^seasons-(share-bg-photo|verse-cache|sync-|safe)/.test(k); }
+  function collect(){
+    var o = {}, i, k;
+    for(i = 0; i < ls.length; i++){ k = ls.key(i); if((k.indexOf('seasons-') === 0 || k === 'rc_v1') && !skip(k)) o[k] = ls.getItem(k); }
+    return o;
+  }
+  function count(t){
+    var v = jp(t); if(v === undefined) return 'unreadable';
+    if(v && v.books){ var n = 0; (v.books || []).forEach(function(b){ n += (b.notes || []).length; }); return v.books.length + ' books, ' + n + ' notes'; }
+    if(Array.isArray(v)) return v.length + ' item' + (v.length === 1 ? '' : 's');
+    if(v && typeof v === 'object') return Object.keys(v).length + ' entries';
+    return String(t).length + ' characters';
+  }
+
+  /* ---------- daily copies on this device ---------- */
+  var lastSnap = 0;
+  function prune(){
+    return all('snaps').then(function(list){
+      var day = list.filter(function(s){ return s.kind === 'day'; }).sort(function(a, b){ return a.ts - b.ts; });
+      var pre = list.filter(function(s){ return s.kind === 'pre'; }).sort(function(a, b){ return a.ts - b.ts; });
+      var gone = day.slice(0, Math.max(0, day.length - KEEP_DAYS)).concat(pre.slice(0, Math.max(0, pre.length - 5)));
+      return Promise.all(gone.map(function(s){ return del('snaps', s.id); }));
+    });
+  }
+  function takeSnap(kind, force){
+    if(!force && Date.now() - lastSnap < 5 * 60 * 1000) return Promise.resolve(null);
+    lastSnap = Date.now();
+    var data = collect(), ts = Date.now(), snap = { id: kind === 'pre' ? 'pre-' + ts : 'day-' + dayOf(ts), kind: kind || 'day', ts: ts, day: dayOf(ts), data: data };
+    return put('snaps', snap).then(prune).then(function(){ return writeFolder(snap).catch(function(){}); }).then(function(){ return snap; });
+  }
+
+  /* ---------- recently deleted ---------- */
+  function walk(o, path, depth, out){
+    if(Array.isArray(o)){
+      o.forEach(function(x){ if(x && typeof x === 'object' && x.id != null) out[JSON.stringify(path) + '|' + x.id] = { path:path, item:x }; });
+    }else if(o && typeof o === 'object' && depth < 3){
+      Object.keys(o).forEach(function(k){ walk(o[k], path.concat(k), depth + 1, out); });
+    }
+  }
+  function label(it){
+    var f = ['title','name','text','body','content','note','goal','task','summary','reflection'], i, v;
+    for(i = 0; i < f.length; i++){ v = it[f[i]]; if(typeof v === 'string' && v.trim()) { v = v.trim().replace(/\s+/g, ' '); return (it.date ? it.date + ' · ' : '') + (v.length > 80 ? v.slice(0, 80) + '…' : v); } }
+    for(i in it){ if(typeof it[i] === 'string' && it[i].trim() && i !== 'id') return it[i].slice(0, 80); }
+    return 'Item';
+  }
+  function track(k, oldS, newS){
+    if(!oldS || oldS === newS || oldS.length > 3000000) return;
+    var o = jp(oldS), n = jp(newS); if(o === undefined) return;
+    var a = {}, b = {}; walk(o, [], 0, a); walk(n === undefined ? null : n, [], 0, b);
+    var gone = Object.keys(a).filter(function(x){ return !(x in b); }).slice(0, 100), ts = Date.now();
+    gone.forEach(function(x, i){ var e = a[x]; put('trash', { tid: ts + '-' + i + '-' + Math.random().toString(36).slice(2, 6), key:k, path:e.path, item:e.item, label:label(e.item), ts:ts }).catch(function(){}); });
+  }
+  Storage.prototype.setItem = function(k, v){
+    try{ if(this === ls && !busy && TRACK.indexOf(k) >= 0) track(k, ls.getItem(k), String(v)); }catch(e){}
+    return origSet.apply(this, arguments);
+  };
+  function purgeTrash(){
+    return all('trash').then(function(list){
+      list.sort(function(a, b){ return b.ts - a.ts; });
+      var cut = Date.now() - TRASH_DAYS * 864e5;
+      return Promise.all(list.filter(function(t, i){ return t.ts < cut || i >= TRASH_MAX; }).map(function(t){ return del('trash', t.tid); }));
+    });
+  }
+  function restoreTrash(tid){
+    return all('trash').then(function(list){
+      var t = list.filter(function(x){ return x.tid === tid; })[0]; if(!t) return false;
+      return takeSnap('pre', true).then(function(){
+        var root = jp(ls.getItem(t.key)); if(root === undefined || root === null) root = t.path.length ? {} : [];
+        var node = root, i;
+        for(i = 0; i < t.path.length; i++){ var p = t.path[i]; if(i === t.path.length - 1){ if(!Array.isArray(node[p])) node[p] = []; node = node[p]; } else { if(!node[p] || typeof node[p] !== 'object') node[p] = {}; node = node[p]; } }
+        if(!Array.isArray(node)) return false;
+        if(!node.some(function(x){ return x && x.id === t.item.id; })) node.push(t.item);
+        busy = true; try{ origSet.call(ls, t.key, JSON.stringify(root)); }finally{ busy = false; }
+        return del('trash', tid).then(function(){ return true; });
+      });
+    });
+  }
+
+  /* ---------- restore a whole copy, or one item from it ---------- */
+  function mergeFn(k){ return k === 'rc_v1' ? window.__mergeRC : k === 'seasons-goals' ? window.__mergeGoals : null; }
+  function canAdd(k, cur, text){ return !!(mergeFn(k) && cur) || (Array.isArray(jp(cur)) && Array.isArray(jp(text))); }
+  function applyKey(k, text, mode){
+    var cur = ls.getItem(k), out = text;
+    if(mode === 'add' && cur){
+      var mf = mergeFn(k), m = mf ? mf(cur, text) : null;
+      if(m) out = m;
+      else { var a = jp(cur), b = jp(text); if(Array.isArray(a) && Array.isArray(b)){ var ids = {}; a.forEach(function(x){ if(x && x.id != null) ids[x.id] = 1; }); out = JSON.stringify(a.concat(b.filter(function(x){ return !(x && x.id != null && ids[x.id]); }))); } }
+    }
+    busy = true; try{ origSet.call(ls, k, out); }finally{ busy = false; }
+  }
+  function restoreAll(data){
+    return takeSnap('pre', true).then(function(){ Object.keys(data).forEach(function(k){ busy = true; try{ origSet.call(ls, k, data[k]); }finally{ busy = false; } }); });
+  }
+
+  /* ---------- keep storage persistent ---------- */
+  var persisted = null;
+  function persist(){
+    try{
+      if(navigator.storage && navigator.storage.persist){
+        return navigator.storage.persisted().then(function(p){ return p ? true : navigator.storage.persist(); }).then(function(p){ persisted = !!p; }).catch(function(){ persisted = false; });
+      }
+    }catch(e){}
+    persisted = null; return Promise.resolve();
+  }
+
+  /* ---------- dated copies in a folder on the Mac ---------- */
+  var folderMsg = '';
+  function haveFolder(){ return typeof window.showDirectoryPicker === 'function'; }
+  function getDir(){ return window.__safeDirTest ? Promise.resolve(window.__safeDirTest) : kvGet('dir'); }
+  function folderState(){ return jp(ls.getItem(FOLDER_KEY) || 'null') || {}; }
+  function setFolderState(o){ busy = true; try{ origSet.call(ls, FOLDER_KEY, JSON.stringify(o)); }finally{ busy = false; } }
+  function dirPerm(h, ask){
+    if(!h.queryPermission) return Promise.resolve('granted');
+    return h.queryPermission({ mode:'readwrite' }).then(function(p){ return p === 'granted' || !ask ? p : h.requestPermission({ mode:'readwrite' }); });
+  }
+  function writeFolder(snap){
+    if(!haveFolder() || snap.kind !== 'day') return Promise.resolve();
+    return getDir().then(function(h){
+      if(!h) return;
+      return dirPerm(h, false).then(function(p){
+        if(p !== 'granted'){ setFolderState(Object.assign(folderState(), { need:1 })); return; }
+        return h.getFileHandle('seasons-' + snap.day + '.json', { create:true }).then(function(f){ return f.createWritable(); }).then(function(w){
+          return w.write(JSON.stringify(snap.data, null, 2)).then(function(){ return w.close(); });
+        }).then(function(){
+          var names = [], it = h.values();
+          function next(){ return it.next().then(function(r){ if(r.done) return; if(/^seasons-\d{4}-\d\d-\d\d\.json$/.test(r.value.name)) names.push(r.value.name); return next(); }); }
+          return next().then(function(){ names.sort(); return Promise.all(names.slice(0, Math.max(0, names.length - KEEP_DAYS)).map(function(n){ return h.removeEntry(n); })); });
+        }).then(function(){ setFolderState({ name:h.name, last:Date.now() }); });
+      });
+    });
+  }
+  function chooseFolder(){
+    return window.showDirectoryPicker({ mode:'readwrite' }).then(function(h){ return (window.__safeDirTest ? Promise.resolve() : kvSet('dir', h)).then(function(){ setFolderState({ name:h.name }); return takeSnap('day', true); }); });
+  }
+  function reconnectFolder(){
+    return getDir().then(function(h){ if(!h) return; return dirPerm(h, true).then(function(p){ if(p === 'granted') return takeSnap('day', true); }); });
+  }
+
+  /* ---------- readable copy ---------- */
+  var SKIP_F = /^(id|ts|at|created|updated|tid)$/i;
+  function clean(s){ return String(s).replace(/data:[^\s)"']{200,}/g, '[image]'); }
+  function R(v, p){
+    p = p || '';
+    if(v == null || typeof v !== 'object') return v == null ? '' : p + clean(v) + '\n';
+    if(Array.isArray(v)) return v.map(function(x){ return typeof x === 'object' ? R(x, p) : p + '- ' + clean(x) + '\n'; }).join('');
+    return Object.keys(v).filter(function(k){ var x = v[k]; return !SKIP_F.test(k) && x !== '' && x != null && !(Array.isArray(x) && !x.length) && !(typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length); }).map(function(k){
+      var x = v[k];
+      return typeof x !== 'object' ? p + '- **' + k + ':** ' + clean(x).replace(/\n/g, '\n' + p + '  ') + '\n' : p + '- **' + k + ':**\n' + R(x, p + '  ');
+    }).join('');
+  }
+  function readable(){
+    var d = collect(), out = '# Seasons: readable copy\n\nSaved ' + stamp(Date.now()) + '\n\n';
+    ['seasons-journal-entries','seasons-learning-entries','seasons-domain-tasks','seasons-goals','seasons-profile','seasons-compass','seasons-recall','seasons-measures','seasons-posts'].forEach(function(k){
+      var v = jp(d[k]); if(v === undefined || v === null) return;
+      out += '## ' + nm(k) + '\n\n';
+      if(Array.isArray(v)) v.forEach(function(it, i){ out += '### ' + (it && typeof it === 'object' ? label(it) : (i + 1)) + '\n\n' + R(it) + '\n'; });
+      else out += R(v) + '\n';
+    });
+    var rc = jp(d.rc_v1);
+    if(rc && rc.books){
+      out += '## Reading\n\n';
+      rc.books.forEach(function(b){
+        out += '### ' + (b.title || 'Book') + (b.author ? ' — ' + b.author : '') + '\n\n';
+        (b.notes || []).forEach(function(n){ out += '- **' + (n.type || 'note') + '**' + (n.chapter ? ' (' + n.chapter + ')' : '') + (n.date ? ' ' + n.date : '') + ': ' + clean(n.text || '').replace(/\n/g, ' ') + '\n'; });
+        out += '\n';
+      });
+      if((rc.vocab || []).length){ out += '### Words\n\n' + rc.vocab.map(function(w){ return '- ' + (typeof w === 'string' ? w : (w.word || '') + (w.meaning || w.def ? ': ' + (w.meaning || w.def) : '')); }).join('\n') + '\n'; }
+    }
+    return out;
+  }
+  function saveReadable(){
+    var text = readable(), name = 'seasons-readable-' + dayOf() + '.md';
+    window.__lastReadable = text;
+    try{
+      var f = new File([text], name, { type:'text/markdown' });
+      if(navigator.canShare && navigator.canShare({ files:[f] })) return navigator.share({ files:[f], title:'Seasons readable copy' }).catch(function(e){ if(!e || e.name !== 'AbortError') throw e; });
+    }catch(e){ if(e && e.name === 'AbortError') return Promise.resolve(); }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type:'text/markdown' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    return Promise.resolve();
+  }
+
+  /* ---------- sync history ---------- */
+  function histList(){
+    var api = window.__syncApi, c = api && api.cfg();
+    if(!c || !c.gist) return Promise.reject(new Error('Connect sync first (Sync card). Its history is what is listed here.'));
+    return api.gh('/gists/' + c.gist + '/commits?per_page=30').then(function(l){ return (l || []).map(function(x){ return { version:x.version, ts:Date.parse(x.committed_at) }; }); });
+  }
+  function histOpen(version){
+    var api = window.__syncApi, c = api.cfg();
+    return api.gh('/gists/' + c.gist + '/' + version).then(function(g){
+      var files = (g && g.files) || {}, mf = files[api.FNAME]; if(!mf) throw new Error('That version has no sync data.');
+      return api.readFile(mf).then(function(t){ return api.deriveKey(c.pass, api.unb64(JSON.parse(t).salt)); }).then(function(key){
+        var data = {}, names = Object.keys(files).filter(function(n){ return /\.enc\.json$/.test(n); });
+        return Promise.all(names.map(function(n){ return api.readFile(files[n]).then(function(t){ return api.open(key, JSON.parse(t)); }).then(function(p){ data[n.replace(/\.enc\.json$/, '')] = p; }); })).then(function(){ return data; });
+      });
+    });
+  }
+
+  /* ---------- the card ---------- */
+  var anchor = document.getElementById('tdy-set') || document.getElementById('sec-sync'); if(!anchor) throw new Error('Settings card not found');
+  var sec = document.createElement('section'); sec.className = 'csec' + (window.sectionState && sectionState.safety === true ? ' open' : ''); sec.id = 'sec-safety'; sec.setAttribute('data-key', 'safety'); sec.setAttribute('data-group', 'home');
+  sec.innerHTML = '<button class="csec-head"><div class="csec-head-left"><span class="csec-title">Safety net</span><span class="csec-meta" id="sf-meta">deleted items, daily copies, history</span></div><span class="csec-chevron">⌄</span></button><div class="csec-body"><p class="csec-sub">Nothing here changes how the app works. It keeps extra copies so a slip can be undone.</p><div id="sf-mount"></div></div>';
+  var tabHost = document.getElementById('tdy-set'), tabBar = tabHost && tabHost.querySelector('.tdy-tabs');
+  if(tabHost && tabBar){
+    /* one Settings card: Display, Sync, Safety net */
+    var tb = document.createElement('button'); tb.type = 'button'; tb.textContent = 'Safety net'; tabBar.appendChild(tb);
+    sec.classList.add('tdy-in'); sec.classList.remove('open'); tabHost.querySelector('.csec-body').appendChild(sec);
+    var others = function(){ sec.classList.remove('tdy-sel'); tb.classList.remove('on'); };
+    tb.onclick = function(){ [].forEach.call(tabHost.querySelectorAll('.tdy-in'), function(x){ x.classList.remove('tdy-sel'); }); [].forEach.call(tabBar.children, function(x){ x.classList.remove('on'); }); sec.classList.add('tdy-sel'); tb.classList.add('on'); try{ refresh(); }catch(e){} };
+    [].forEach.call(tabBar.children, function(x){ if(x !== tb) x.addEventListener('click', others); });
+    sec.scrollIntoView = function(o){ if(!tabHost.classList.contains('open')) tabHost.classList.add('open'); tb.onclick(); Element.prototype.scrollIntoView.call(tabHost, o); };
+  }else anchor.parentNode.insertBefore(sec, anchor.nextSibling);
+  sec.querySelector('.csec-head').onclick = function(){ var o = sec.classList.toggle('open'); try{ sectionState.safety = o; LS.set(SECTION_STATE_KEY, JSON.stringify(sectionState)); }catch(e){} if(o) draw(); };
+  sec.style.display = (LS.get(PAGE_KEY) || 'spirit') === 'home' ? '' : 'none';
+  var css = document.createElement('style');
+  css.textContent = '#sf-mount .sf-t{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}#sf-mount .sf-t{gap:2px 14px;border-bottom:1px solid var(--line)}#sf-mount .sf-tab{font:inherit;font-size:.82rem;padding:6px 0;border:0;border-bottom:2px solid transparent;background:none;color:var(--ink-faint);cursor:pointer;min-height:32px}#sf-mount .sf-tab.on{color:var(--ink);border-bottom-color:var(--ink)}#sec-safety.tdy-in>.csec-body>.csec-sub{display:none}' +
+    '#sf-mount .sf-r{padding:10px 0;border-top:1px solid var(--line);font-size:.9rem;line-height:1.45}#sf-mount .sf-r:first-of-type{border-top:0}#sf-mount .sf-s{font-size:.78rem;color:var(--ink-faint)}' +
+    '#sf-mount .sf-b{font:inherit;font-size:.85rem;margin:6px 8px 0 0;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper-raised);color:var(--ink);cursor:pointer}#sf-mount .sf-b.pri{background:var(--ink);color:var(--paper);border-color:var(--ink)}' +
+    '#sf-mount .sf-st{padding:10px 12px;border-radius:10px;border-left:3px solid var(--line);background:var(--paper);font-size:.88rem;line-height:1.5;margin:0 0 10px}#sf-mount .sf-st.ok{border-left-color:var(--pc-body,var(--accent))}#sf-mount .sf-st.bad{border-left-color:var(--accent)}#sf-mount .sf-n{font-size:.8rem;line-height:1.5;color:var(--ink-faint);margin:8px 0}';
+  document.head.appendChild(css);
+  var mcss = document.createElement('style'); mcss.id = 'mobile-fit';
+  /* iPhone: 16px fields stop Safari zooming in on focus; larger touch targets; keep inside the safe areas */
+  mcss.textContent = '@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:16px!important}button,.button,select{min-height:36px}input[type=checkbox],input[type=radio]{min-width:22px;min-height:22px}html{-webkit-text-size-adjust:100%}body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}}';
+  document.head.appendChild(mcss);
+  var mount = document.getElementById('sf-mount');
+  var st = { tab:'status', trash:[], snaps:[], hist:null, view:null, msg:'', busy:false };
+  function setMsg(m){ st.msg = m || ''; draw(); }
+  function draw(){
+    var h = '<div class="sf-t">' + [['status','Status'],['trash','Recently deleted'],['copies','Daily copies'],['hist','Sync history'],['read','Readable copy']].map(function(t){ return '<button class="sf-tab' + (st.tab === t[0] ? ' on' : '') + '" data-a="tab" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if(st.msg) h += '<div class="sf-st ok" role="status">' + esc(st.msg) + '</div>';
+    if(st.view) h += viewHtml(); else if(st.tab === 'status') h += statusHtml(); else if(st.tab === 'trash') h += trashHtml(); else if(st.tab === 'copies') h += copiesHtml(); else if(st.tab === 'hist') h += histHtml(); else h += readHtml();
+    mount.innerHTML = h;
+    var m = document.getElementById('sf-meta'); if(m && st.snaps.length) m.textContent = 'last daily copy ' + stamp(st.snaps.filter(function(s){ return s.kind === 'day'; }).sort(function(a, b){ return b.ts - a.ts; })[0].ts);
+  }
+  function statusHtml(){
+    var day = st.snaps.filter(function(s){ return s.kind === 'day'; }), last = day.sort(function(a, b){ return b.ts - a.ts; })[0], f = folderState(), bk = Number(LS.get('seasons-last-backup') || 0);
+    var h = '<div class="sf-st ' + (last ? 'ok' : 'bad') + '">Daily copies on this device: ' + (last ? day.length + ' kept, newest ' + stamp(last.ts) : 'none yet') + '.</div>';
+    h += '<div class="sf-st ' + (persisted ? 'ok' : 'bad') + '">Storage protection: ' + (persisted === true ? 'on. The browser will not clear this app’s data to free space.' : persisted === false ? 'not granted. Installing the app to the Home Screen or Dock usually helps.' : 'this browser does not say.') + '</div>';
+    h += '<div class="sf-st ' + (st.sync ? 'ok' : 'bad') + '">Sync: ' + (st.sync ? 'connected, with history.' : 'not connected. It gives a second copy and a version history.') + '</div>';
+    h += '<div class="sf-st ' + (bk ? 'ok' : 'bad') + '">Backup file: ' + (bk ? 'last saved ' + stamp(bk) + '.' : 'never saved.') + ' <button class="sf-b" data-a="file">Save backup file</button></div>';
+    if(haveFolder()){
+      h += '<div class="sf-st ' + (f.name && !f.need ? 'ok' : 'bad') + '">Folder copy: ' + (f.name ? esc(f.name) + (f.need ? ' needs permission again.' : ', last written ' + (f.last ? stamp(f.last) : 'not yet') + '.') : 'not chosen.') + '</div>';
+      h += '<button class="sf-b pri" data-a="folder">' + (f.name ? 'Choose another folder' : 'Choose a folder') + '</button>' + (f.need ? '<button class="sf-b" data-a="reconnect">Reconnect folder</button>' : '');
+      h += '<p class="sf-n">Writes one dated file a day and keeps the last 14. Pick a folder in iCloud Drive and the copies reach your iPhone too.</p>';
+    }else h += '<p class="sf-n">Dated copies into a folder work in Chrome or Edge on the Mac. On iPhone, use Save backup file and choose the iCloud folder.</p>';
+    return h;
+  }
+  function trashHtml(){
+    if(!st.trash.length) return '<p class="sf-n">Nothing deleted in the last 30 days. Deleted journal entries, learning entries, tasks and goals appear here, and can be put back.</p>';
+    return st.trash.sort(function(a, b){ return b.ts - a.ts; }).map(function(t){ var left = Math.max(0, TRASH_DAYS - Math.floor((Date.now() - t.ts) / 864e5)); return '<div class="sf-r"><b>' + esc(t.label) + '</b><div class="sf-s">' + esc(nm(t.key)) + ' · deleted ' + stamp(t.ts) + ' · ' + left + ' days left</div><button class="sf-b pri" data-a="untrash" data-i="' + esc(t.tid) + '">Put back</button></div>'; }).join('') + '<p class="sf-n">Reading has its own bin inside the Reading card. Items are kept 30 days.</p>';
+  }
+  function copiesHtml(){
+    var l = st.snaps.slice().sort(function(a, b){ return b.ts - a.ts; });
+    if(!l.length) return '<p class="sf-n">No copies yet. The first one is taken shortly after the app opens.</p>';
+    return l.map(function(s){ return '<div class="sf-r"><b>' + (s.kind === 'pre' ? 'Before a restore, ' : '') + stamp(s.ts) + '</b><div class="sf-s">' + Object.keys(s.data).length + ' items kept</div><button class="sf-b" data-a="lookcopy" data-i="' + esc(s.id) + '">Look inside</button></div>'; }).join('') + '<p class="sf-n">One copy a day, last 14 days. A copy is also taken just before any restore.</p>';
+  }
+  function histHtml(){
+    if(!st.hist) return '<button class="sf-b pri" data-a="histload"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Loading…' : 'Load sync history') + '</button><p class="sf-n">Every sync leaves an earlier version in your private Gist. Open one, and bring back what is missing.</p>';
+    if(!st.hist.length) return '<p class="sf-n">No versions yet.</p>';
+    return st.hist.map(function(v){ return '<div class="sf-r"><b>' + stamp(v.ts) + '</b><div class="sf-s">version ' + esc(String(v.version).slice(0, 7)) + '</div><button class="sf-b" data-a="histlook" data-i="' + esc(v.version) + '"' + (st.busy ? ' disabled' : '') + '>Look inside</button></div>'; }).join('');
+  }
+  function readHtml(){
+    return '<p class="sf-n">A plain Markdown file of your journal, learning entries, tasks, goals, notes and reading notes. It opens in any app, so it stays useful even if this one is not around.</p><button class="sf-b pri" data-a="readable">Save readable copy</button>';
+  }
+  function viewHtml(){
+    var v = st.view, h = '<div class="sf-r"><b>' + esc(v.title) + '</b></div>';
+    Object.keys(v.data).filter(function(k){ return NAMES[k]; }).sort().forEach(function(k){
+      var cur = ls.getItem(k), same = cur === v.data[k], add = canAdd(k, cur, v.data[k]);
+      h += '<div class="sf-r"><b>' + esc(nm(k)) + '</b><div class="sf-s">then: ' + esc(count(v.data[k])) + ' · now: ' + (cur == null ? 'none' : esc(count(cur))) + (same ? ' · same' : '') + '</div>' + (same ? '' : (add ? '<button class="sf-b pri" data-a="addkey" data-k="' + esc(k) + '">Add back what is missing</button>' : '') + '<button class="sf-b" data-a="repkey" data-k="' + esc(k) + '">Replace with this</button>') + '</div>';
+    });
+    if(v.snap) h += '<button class="sf-b pri" data-a="restoreall">Restore everything from this copy</button>';
+    return h + '<button class="sf-b" data-a="back">Back</button>';
+  }
+  function afterRestore(msg){ setMsg(msg); setTimeout(function(){ location.reload(); }, 900); }
+  function refresh(){
+    return Promise.all([all('snaps'), all('trash')]).then(function(r){ st.snaps = r[0]; st.trash = r[1]; st.sync = !!(window.__syncApi && window.__syncApi.cfg() && window.__syncApi.cfg().gist); draw(); }).catch(function(e){ st.msg = 'Safety copies need browser storage that is not available here.'; draw(); });
+  }
+  mount.addEventListener('click', function(ev){
+    var b = ev.target.closest('[data-a]'); if(!b) return;
+    var a = b.getAttribute('data-a'), i = b.getAttribute('data-i'), k = b.getAttribute('data-k');
+    st.msg = '';
+    if(a === 'tab'){ st.tab = b.getAttribute('data-t'); st.view = null; refresh(); }
+    else if(a === 'back'){ st.view = null; draw(); }
+    else if(a === 'file'){ try{ exportData('all'); }catch(e){} }
+    else if(a === 'folder'){ chooseFolder().then(refresh).catch(function(e){ if(!e || e.name !== 'AbortError') setMsg('Could not use that folder.'); }); }
+    else if(a === 'reconnect'){ reconnectFolder().then(refresh).catch(function(){ setMsg('Permission was not given.'); }); }
+    else if(a === 'readable'){ saveReadable().then(function(){ setMsg('Readable copy ready.'); }).catch(function(){ setMsg('Could not save it.'); }); }
+    else if(a === 'untrash'){ restoreTrash(i).then(function(ok){ if(ok) afterRestore('Put back. Reloading…'); else setMsg('Could not put that back.'); }); }
+    else if(a === 'lookcopy'){ var s = st.snaps.filter(function(x){ return x.id === i; })[0]; if(s){ st.view = { title:'Copy from ' + stamp(s.ts), data:s.data, snap:true }; draw(); } }
+    else if(a === 'histload'){ st.busy = true; draw(); histList().then(function(l){ st.hist = l; st.busy = false; draw(); }).catch(function(e){ st.busy = false; setMsg(String(e && e.message || e)); }); }
+    else if(a === 'histlook'){ st.busy = true; draw(); histOpen(i).then(function(d){ st.busy = false; var v = (st.hist || []).filter(function(x){ return x.version === i; })[0]; st.view = { title:'Sync version from ' + stamp(v ? v.ts : Date.now()), data:d, snap:false }; draw(); }).catch(function(e){ st.busy = false; setMsg(String(e && e.message || e)); }); }
+    else if(a === 'addkey' || a === 'repkey'){
+      if(a === 'repkey' && !confirm('Replace your current ' + nm(k) + ' with this version? A copy of now is saved first.')) return;
+      takeSnap('pre', true).then(function(){ applyKey(k, st.view.data[k], a === 'addkey' ? 'add' : 'replace'); afterRestore(nm(k) + ' restored. Reloading…'); });
+    }
+    else if(a === 'restoreall'){
+      if(!confirm('Restore everything from this copy? Anything newer is replaced, though a copy of now is saved first.')) return;
+      restoreAll(st.view.data).then(function(){ afterRestore('Restored. Reloading…'); });
+    }
+  });
+
+  window.__safe = { takeSnap:takeSnap, collect:collect, readable:readable, refresh:refresh, all:all, purgeTrash:purgeTrash, persist:persist, ready:null };
+  window.__safe.ready = persist().then(function(){ return purgeTrash().catch(function(){}); }).then(function(){ return takeSnap('day', true).catch(function(){}); }).then(refresh);
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden') takeSnap('day', false).catch(function(){}); });
+  window.__SU.ok.push('Safety net');
+})(); }catch(e){ window.__SU.fail.push(['Safety net', String(e && e.message || e)]); if(window.console) console.error('Safety net', e); }
 
 </script>
 </body>
