@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<style id="mobile-base">input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}</style>
 <title>Seasons — a personal management system by EiMAGiNE</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -3852,6 +3853,28 @@ try{
     }
     save(s); render();
   }
+  /* save while typing, so nothing depends on leaving the box; the rest timer still waits for the box to be confirmed */
+  var inT = null, savedT = null;
+  function savedNote(){
+    var n = document.getElementById('cal-saved');
+    if(!n){ n = document.createElement('div'); n.id = 'cal-saved'; n.setAttribute('role', 'status'); n.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6.2rem + env(safe-area-inset-bottom));z-index:79;background:var(--ink);color:var(--paper);font:12px "IBM Plex Mono",monospace;padding:6px 12px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none'; document.body.appendChild(n); }
+    n.textContent = 'Saved \u2713'; n.style.opacity = '1'; clearTimeout(savedT); savedT = setTimeout(function(){ n.style.opacity = '0'; }, 1400);
+  }
+  function onInput(ev){
+    var inp = ev.target; if(!inp.classList || !inp.classList.contains('cal-set')) return;
+    clearTimeout(inT);
+    inT = setTimeout(function(){
+      var s = load(), t = ptFmtDate(new Date()), id = inp.dataset.id, i = Number(inp.dataset.i);
+      s.done[t] = s.done[t] || {};
+      var a = Array.isArray(s.done[t][id]) ? s.done[t][id] : [];
+      a[i] = inp.value === '' ? 0 : Number(inp.value);
+      s.done[t][id] = a;
+      s.vr = s.vr || {}; s.vr[t] = s.vr[t] || {}; s.vr[t][id] = lvOf(s, id);
+      save(s); savedNote();
+      var adv = document.getElementById('cal-adv-' + id);
+      if(adv) adv.innerHTML = advice(s, t, id, plan(Math.max(1, Math.min(13, weekOf(s, t)))).sets);
+    }, 350);
+  }
   function onChange(ev){
     var inp = ev.target;
     if(inp.id === 'cal-restsel'){ var s0 = load(); s0.rest = inp.value; save(s0); return; }
@@ -3870,6 +3893,7 @@ try{
       if(filled < total) begin('rest', restFor(s, id), null, false);
     }
     inp.dataset.was = a[i] > 0 ? '1' : '';
+    savedNote();
   }
 
   function build(){
@@ -3885,7 +3909,7 @@ try{
       var o = sec.classList.toggle('open'); sectionState.calisthenics = o; LS.set(SECTION_STATE_KEY, JSON.stringify(sectionState));
     };
     var mount = sec.querySelector('#cal-mount');
-    mount.onclick = onClick; mount.addEventListener('change', onChange);
+    mount.onclick = onClick; mount.addEventListener('change', onChange); mount.addEventListener('input', onInput);
     mount.addEventListener('toggle', function(ev){ var k = ev.target.getAttribute && ev.target.getAttribute('data-k'); if(k) openDet[k] = ev.target.open; }, true);
     sec.style.display = (LS.get('seasons-active-page') || 'spirit') === 'body' ? '' : 'none';
   }
@@ -8612,7 +8636,7 @@ try{
     '.wd-cp .cp-chips{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}.wd-cp .cp-chips button{font:11.5px "IBM Plex Mono",monospace;border:1px solid var(--line);border-radius:14px;padding:4px 11px;background:var(--paper);color:var(--ink-soft);cursor:pointer}.wd-cp .cp-chips button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}';
   css.textContent += '.wd-cp{background:transparent!important;padding:2px 0 2px 10px!important;margin-top:10px!important;font-size:12px!important}.wd-cp i{font-size:11px!important}.wd-cp .cp-chips{margin-top:6px!important}.wd-cp .cp-chips button{font-size:10.5px!important;padding:3px 9px!important}' +
     '.wd-resp input{border:1px solid var(--line)!important;border-radius:10px!important;padding:10px 12px!important;background:var(--paper-raised,var(--paper))!important;color:var(--ink);font:14px "Inter",sans-serif!important;outline:0}.wd-resp{margin-top:10px!important}' +
-    '.wd-verse textarea.journal-input{min-height:52px!important;font-size:14px!important}.wd-verse-head{gap:6px!important}';
+    '.wd-verse textarea.journal-input{min-height:52px!important;font-size:16px!important}.wd-verse-head{gap:6px!important}';
   document.head.appendChild(css);
   var STEPS = [
     { f:['vision'], q:'Does this verse show me something about who I am?', lab:'Vision' },
@@ -9067,7 +9091,7 @@ try{ (function(){
       h += '<button class="sf-b pri" data-a="folder">' + (f.name ? 'Choose another folder' : 'Choose a folder') + '</button>' + (f.need ? '<button class="sf-b" data-a="reconnect">Reconnect folder</button>' : '');
       h += '<p class="sf-n">Writes one dated file a day and keeps the last 14. Pick a folder in iCloud Drive and the copies reach your iPhone too.</p>';
     }else h += '<p class="sf-n">Dated copies into a folder work in Chrome or Edge on the Mac. On iPhone, use Save backup file and choose the iCloud folder.</p>';
-    return h;
+    return h + '<p class="sf-n">App version: 2 Dec 2026, saves while typing, 16px fields.</p>';
   }
   function trashHtml(){
     if(!st.trash.length) return '<p class="sf-n">Nothing deleted in the last 30 days. Deleted journal entries, learning entries, tasks and goals appear here, and can be put back.</p>';
