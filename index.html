@@ -3854,7 +3854,7 @@ try{
     save(s); render();
   }
   /* save while typing, so nothing depends on leaving the box; the rest timer still waits for the box to be confirmed */
-  var inT = null, savedT = null;
+  var inT = null, savedT = null, pendIn = null;
   function savedNote(){
     var n = document.getElementById('cal-saved');
     if(!n){ n = document.createElement('div'); n.id = 'cal-saved'; n.setAttribute('role', 'status'); n.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6.2rem + env(safe-area-inset-bottom));z-index:79;background:var(--ink);color:var(--paper);font:12px "IBM Plex Mono",monospace;padding:6px 12px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none'; document.body.appendChild(n); }
@@ -3862,8 +3862,12 @@ try{
   }
   function onInput(ev){
     var inp = ev.target; if(!inp.classList || !inp.classList.contains('cal-set')) return;
-    clearTimeout(inT);
-    inT = setTimeout(function(){
+    clearTimeout(inT); pendIn = inp;
+    inT = setTimeout(flushIn, 150);
+  }
+  function flushIn(){
+    clearTimeout(inT); var inp = pendIn; pendIn = null; if(!inp) return;
+    {
       var s = load(), t = ptFmtDate(new Date()), id = inp.dataset.id, i = Number(inp.dataset.i);
       s.done[t] = s.done[t] || {};
       var a = Array.isArray(s.done[t][id]) ? s.done[t][id] : [];
@@ -3873,8 +3877,11 @@ try{
       save(s); savedNote();
       var adv = document.getElementById('cal-adv-' + id);
       if(adv) adv.innerHTML = advice(s, t, id, plan(Math.max(1, Math.min(13, weekOf(s, t)))).sets);
-    }, 350);
+    }
   }
+  /* leaving the app with a box still open must not lose what was typed */
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden') flushIn(); });
+  window.addEventListener('pagehide', flushIn);
   function onChange(ev){
     var inp = ev.target;
     if(inp.id === 'cal-restsel'){ var s0 = load(); s0.rest = inp.value; save(s0); return; }
@@ -9091,7 +9098,7 @@ try{ (function(){
       h += '<button class="sf-b pri" data-a="folder">' + (f.name ? 'Choose another folder' : 'Choose a folder') + '</button>' + (f.need ? '<button class="sf-b" data-a="reconnect">Reconnect folder</button>' : '');
       h += '<p class="sf-n">Writes one dated file a day and keeps the last 14. Pick a folder in iCloud Drive and the copies reach your iPhone too.</p>';
     }else h += '<p class="sf-n">Dated copies into a folder work in Chrome or Edge on the Mac. On iPhone, use Save backup file and choose the iCloud folder.</p>';
-    return h + '<p class="sf-n">App version: 2 Dec 2026, saves while typing, 16px fields.</p>';
+    return h + '<p class="sf-n">App version: 3 Dec 2026, sets saved the moment you type or leave the app.</p>';
   }
   function trashHtml(){
     if(!st.trash.length) return '<p class="sf-n">Nothing deleted in the last 30 days. Deleted journal entries, learning entries, tasks and goals appear here, and can be put back.</p>';
