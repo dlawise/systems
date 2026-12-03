@@ -5718,11 +5718,24 @@ function mergeRC(a, b) {
   o.cards = unionId(a.cards, b.cards, pickBox, tr); o.vocab = unionId(a.vocab, b.vocab, pickBox, tr);
   var tids = {}; o.trash = []; (a.trash || []).concat(b.trash || []).forEach(function (t) { if (t && !tids[t.id]) { tids[t.id] = 1; o.trash.push(t); } });
   o.trash = o.trash.slice(-60);
+  var shA = (o.reader && o.reader.shelf) || [];
   if (!(o.reader && o.reader.text) && b.reader) o.reader = b.reader;
+  if (o.reader) {   /* the shelf of books in progress is combined, newest place wins for each book */
+    var shm = {}; shA.concat((b.reader && b.reader.shelf) || [], o.reader.shelf || []).forEach(function (e) { if (e && e.id && (!shm[e.id] || (e.ts || 0) >= (shm[e.id].ts || 0))) shm[e.id] = e; });
+    o.reader.shelf = Object.keys(shm).map(function (k) { return shm[k]; });
+  }
   return o;
 }
 global.__mergeRC = function (aText, bText) { return JSON.stringify(mergeRC(JSON.parse(aText), JSON.parse(bText))); };
+function shelfSync() {   /* every book in progress remembers its own chapter and place */
+  var r = S.reader; if (!r || !r.doc) return; r.shelf = r.shelf || [];
+  var e = r.shelf.filter(function (x) { return x.id === r.doc; })[0];
+  if (!e) { e = { id: r.doc }; r.shelf.unshift(e); e.ts = Date.now(); }
+  var title = r.title || 'Untitled', n = (r.chs || []).length, ch = r.ch || 0, pos = r.pos || 0;
+  if (e.title !== title || e.n !== n || e.ch !== ch || e.pos !== pos) { e.title = title; e.n = n; e.ch = ch; e.pos = pos; e.ts = Date.now(); }
+}
 function save() {
+  try { shelfSync(); } catch (e) {}
   try {
     var now = localStorage.getItem(KEY);
     if (now && lastRaw !== null && now !== lastRaw) { try { S = mergeRC(S, JSON.parse(now)); } catch (e) {} }
@@ -6084,7 +6097,7 @@ function idb(mode, fn) {
   });
 }
 function docGet() { return ui.doc ? Promise.resolve(ui.doc) : idb('readonly', function (st) { return st.get('doc'); }).then(function (d) { ui.doc = d || null; return ui.doc; }); }
-function docPut(d) { ui.doc = d; return idb('readwrite', function (st) { return st.put(d, 'doc'); }); }
+function docPut(d) { ui.doc = d; return idb('readwrite', function (st) { st.put(d, 'doc'); return st.put(d, 'doc:' + d.id); }); }
 function docDel() { ui.doc = null; return idb('readwrite', function (st) { return st.delete('doc'); }).catch(function () {}); }
 var CH_RE = /^\s*((chapter|book|part|section|canto|letter)\s+([0-9]+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b.{0,70}|prologue|epilogue|preface|introduction|foreword|conclusion|acknowledg(e)?ments)\s*$/i;
 function splitChapters(text) {
@@ -6194,7 +6207,11 @@ function vReader2() {
   var r = S.reader;
   if (!r.text) {
     var q = ui.lq2 || '';
-    var hh = '<div class="rc-card"><h3>Listen to a book</h3><p class="rc-muted">Open a PDF or text file of a book you own or that is in the public domain. It is split into chapters and read aloud one after another. The file stays on this device.</p>' +
+    var shelf = (r.shelf || []).slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    var shH = shelf.length ? '<div class="rc-card"><h3>My books</h3><div class="rc-muted rc-sm">Each book remembers where you stopped. Pick one to carry on.</div>' + shelf.map(function (e) {
+      return '<div class="rc-row" style="margin-top:10px"><div style="flex:1;min-width:0"><b>' + esc(e.title || 'Untitled') + '</b><div class="rc-muted rc-sm">' + ((e.n || 0) > 1 ? 'Chapter ' + ((e.ch || 0) + 1) + ' of ' + e.n + ' \u00b7 ' : '') + 'last read ' + esc(ago(e.ts)) + '</div></div><button type="button" class="rc-chip rc-on" data-act="shelfopen" data-id="' + esc(e.id) + '">Continue</button><button type="button" class="rc-chip" data-act="shelfdel" data-id="' + esc(e.id) + '" aria-label="Remove from my books">\u00d7</button></div>';
+    }).join('') + '</div>' : '';
+    var hh = shH + '<div class="rc-card"><h3>' + (shelf.length ? 'Add another book' : 'Listen to a book') + '</h3><p class="rc-muted">Open a PDF or text file of a book you own or that is in the public domain. It is split into chapters and read aloud one after another. The file stays on this device.</p>' +
       '<div class="rc-row"><input type="file" accept=".pdf,.txt,application/pdf,text/plain" data-change="readerfile"></div><div class="rc-muted rc-sm" id="rc-lmsg">' + esc(ui.lmsg || '') + '</div></div>' +
       '<div class="rc-card"><h3>Scan pages of a physical book</h3><p class="rc-muted">Photograph one or more pages (choose several at once to read a whole chapter). The text is read from the photos on this device and then read aloud. Use good light and keep the page flat.</p><input type="file" accept="image/*" multiple data-change="scanfile"></div>' +
       '<form data-form="findfree" class="rc-card"><h3>Find a book</h3><p class="rc-muted">Search free public-domain books. Human-read recordings (LibriVox) play here by chapter; for other titles you get the text to read aloud, and links to borrow or buy the audiobook.</p><div class="rc-row"><input name="q" placeholder="Title or author" value="' + esc(q) + '" required><button class="rc-btn">Search</button></div>' +
@@ -6204,6 +6221,7 @@ function vReader2() {
       (q ? '<div class="rc-muted rc-sm" style="margin-top:10px">Audiobook for “' + esc(q) + '”:</div>' + SRC(q).map(function (x) { return '<div><a href="' + x[1] + '" target="_blank" rel="noopener">' + esc(x[0]) + '</a></div>'; }).join('') : '') + '</form>';
     return hh + '<form data-form="readerText" class="rc-card"><h3>Or paste text</h3><input name="title" placeholder="Title (optional)"><textarea name="text" rows="5" placeholder="Paste text here…"></textarea><button class="rc-btn">Open</button></form>';
   }
+  if (r.doc && !ui.shelfCopied) { ui.shelfCopied = true; docGet().then(function (d) { if (d && d.id) idb('readwrite', function (st) { return st.put(d, 'doc:' + d.id); }).catch(function () {}); }).catch(function () {}); save(); }
   ui.paras = getParas();
   var fonts = { serif: "'Fraunces',Georgia,serif", classic: "'Cormorant Garamond',Georgia,serif", sans: "'Inter',-apple-system,system-ui,sans-serif", mono: "'IBM Plex Mono',ui-monospace,Menlo,monospace" };
   var opt = function (k, v, l, cur) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + l + '</option>'; };
@@ -6220,7 +6238,7 @@ function vReader2() {
     '<button type="button" class="rc-chip" data-act="rdsavew" data-keepsel="1">Save selection as word</button>' +
     '<select id="rc-qbook"><option value="">Save as quote in…</option>' + S.books.map(function (b) { return '<option value="' + b.id + '">' + esc(b.title) + '</option>'; }).join('') + '</select>' +
     '<button type="button" class="rc-chip" data-act="rdsaveq" data-keepsel="1">Save selection as quote</button>' +
-    '<button type="button" class="rc-chip" data-act="rdclear">Close text</button></div>';
+    '<button type="button" class="rc-chip" data-act="rdclear">My books</button></div>';
   var chH = '';
   if ((r.chs || []).length > 1) chH = '<div class="rc-card"><div class="rc-muted rc-sm">' + esc(r.title || '') + ' · chapter ' + ((r.ch || 0) + 1) + ' of ' + r.chs.length + '</div><select data-change="rchsel" style="width:100%">' + r.chs.map(function (t, i) { return '<option value="' + i + '"' + (i === (r.ch || 0) ? ' selected' : '') + '>' + (i + 1) + '. ' + esc(String(t).slice(0, 60)) + '</option>'; }).join('') + '</select><div class="rc-row" style="margin-top:8px"><button type="button" class="rc-chip" data-act="rchprev">‹ Previous</button><button type="button" class="rc-chip" data-act="rchplay">▶ Play chapter</button><button type="button" class="rc-chip" data-act="rchnext">Next ›</button></div><div class="rc-muted rc-sm">It carries straight on to the next chapter when one ends. Keep the screen on: some phones stop the voice when locked.</div></div>';
   ui.units = []; var parasHtml = ui.paras.map(function (p, i) { return '<p data-i="' + i + '"' + (i === r.pos ? ' class="rc-on"' : '') + '>' + splitSent(p).map(function (t) { var u = ui.units.length; ui.units.push({ k: i, t: t }); return '<span class="rc-s" data-u="' + u + '">' + esc(t) + '</span>'; }).join('') + '</p>'; }).join('');
@@ -6228,7 +6246,7 @@ function vReader2() {
   var book = '<div class="rc-rd rc-' + r.bg + (r.focus ? ' rc-focus' : '') + '" id="rc-rd" lang="en"' + (pgm ? ' data-pg="1"' : '') + ' style="font-family:' + (fonts[r.font] || fonts.serif) + ';font-size:' + Math.round(r.size * (r.font === 'classic' ? 1.12 : 1)) + 'px;line-height:' + r.lh + (pgm ? ';height:' + ph + 'px' : '') + '">' + (pgm ? '<div class="rc-cols" id="rc-cols">' : '') + (r.title && !(r.ch > 0) ? '<h3>' + esc(r.title) + '</h3>' : '') + parasHtml + (pgm ? '</div>' : '') + '</div>';
   if (!pgm) return chH + h + book;
   var nav = '<div class="rc-pgnav"><button type="button" class="rc-pgb" data-act="pgprev" aria-label="Previous page">\u2039</button><div class="rc-pgmid"><div id="rc-pgtxt">Page 1</div><div class="rc-pgprog"><i id="rc-pgbar"></i></div></div><button type="button" class="rc-pgb" data-act="pgnext" aria-label="Next page">\u203a</button></div>' +
-    '<div class="rc-row" style="justify-content:center"><button type="button" class="rc-chip" data-act="rdplay">\u25b6 Read aloud</button><button type="button" class="rc-chip" data-act="rdpause">Pause</button><button type="button" class="rc-chip" data-act="rdstop">Stop</button><button type="button" class="rc-chip' + (ui.rset ? ' rc-on' : '') + '" data-act="rsettog">Aa</button></div>';
+    '<div class="rc-row" style="justify-content:center"><button type="button" class="rc-chip" data-act="rdplay">\u25b6 Read aloud</button><button type="button" class="rc-chip" data-act="rdpause">Pause</button><button type="button" class="rc-chip" data-act="rdstop">Stop</button><button type="button" class="rc-chip" data-act="rdclear">My books</button><button type="button" class="rc-chip' + (ui.rset ? ' rc-on' : '') + '" data-act="rsettog">Aa</button></div>';
   return chH + book + nav + (ui.rset ? h : '');
 }
 
@@ -6483,7 +6501,23 @@ var ACT = {
   freeopen: function (t) { var b = (ui.free || [])[+t.dataset.i]; if (!b) return; ui.fmsg = 'Fetching “' + b.title + '”…'; render();
     fetch(b.url).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (tx) { tx = tx.replace(/^[\s\S]*?\*\*\* ?START OF[^\n]*\n/i, '').replace(/\*\*\* ?END OF[\s\S]*$/i, ''); ui.fmsg = ''; return openTextAsBook(b.title + (b.author ? ' — ' + b.author : ''), tx); })
       .catch(function () { ui.fmsg = 'That book could not be fetched here. Open its page, save the text file, then open it with “Listen to a book”.'; ui.fbook = b; render(); }); },
-  rdclear: function () { stopTTS(); S.reader.text = ''; S.reader.pos = 0; S.reader.doc = ''; S.reader.chs = []; S.reader.ch = 0; docDel(); save(); render(); },
+  rdclear: function () { stopTTS(); try { shelfSync(); } catch (e) {} S.reader.text = ''; S.reader.pos = 0; S.reader.doc = ''; S.reader.chs = []; S.reader.ch = 0; S.reader.title = ''; ui.doc = null; ui.shelfCopied = false; save(); render(); try { if (global.scrollTo) global.scrollTo(0, 0); } catch (e) {} },
+  shelfopen: function (t) {
+    var id = t.dataset.id, e = (S.reader.shelf || []).filter(function (x) { return x.id === id; })[0]; if (!e) return; stopTTS();
+    idb('readonly', function (st) { return st.get('doc:' + id); }).then(function (d) {
+      if (!d || !d.ch || !d.ch.length) { ui.lmsg = 'That book is not stored on this device. Open its file here once and it will carry on from your place.'; render(); return; }
+      return docPut(d).then(function () {
+        var r = S.reader, ch = Math.min(e.ch || 0, d.ch.length - 1); r.doc = id; r.chs = d.ch.map(function (c) { return c.t; }); r.title = d.title; r.ch = ch; r.pos = e.pos || 0; r.text = d.ch[ch].x.slice(0, 400000); ui.shelfCopied = true; save(); render();
+        try { if (global.scrollTo) global.scrollTo(0, 0); } catch (x) {}
+      });
+    }).catch(function () { ui.lmsg = 'Could not open that book.'; render(); });
+  },
+  shelfdel: function (t) {
+    var id = t.dataset.id, e = (S.reader.shelf || []).filter(function (x) { return x.id === id; })[0]; if (!e) return;
+    if (!confirm('Remove \u201c' + (e.title || 'this book') + '\u201d from My books? Your place in it is forgotten.')) return;
+    S.reader.shelf = S.reader.shelf.filter(function (x) { return x.id !== id; });
+    idb('readwrite', function (st) { return st.delete('doc:' + id); }).catch(function () {}); save(); render();
+  },
   rdsavew: function () {
     var w = (ui.sel || '').trim(); if (!w) { alert('Select a word in the text first.'); return; }
     if (w.split(/\s+/).length > 3) { alert('Select just a word or short phrase.'); return; }
