@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<style id="mobile-base">input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}#coord-callout-soul,#coord-callout-body{display:none!important}</style>
+<style id="mobile-base">input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{max-width:100%;box-sizing:border-box}select{min-width:0}#coord-callout-soul,#coord-callout-body{display:none!important}</style>
 <title>Seasons — a personal management system by EiMAGiNE</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -378,7 +378,7 @@
     <div class="eyebrow">A personal management system</div>
     <h1>Seasons</h1>
     <div class="by-line">by EiMAGiNE</div>
-    <p>Twelve coordinates, one season at a time — scripture, reflection and everyday tasks arranged as a single, unhurried flow.</p>
+    <p>Thirteen coordinates, one season at a time — scripture, reflection and everyday tasks arranged as a single, unhurried flow.</p>
   </header>
 </div>
 
@@ -531,7 +531,7 @@
 <div class="pt-guide-overlay" id="pt-guide-overlay"></div>
 
 <script>
-const COORD_LABELS = ['Theme','Focus','Movement','Function','Virtue','Response','Element','Orientation','Reflection','Outcome','Archetype','Foundation'];
+const COORD_LABELS = ['Theme','Focus','Movement','Function','Virtue','Response','Element','Orientation','Reflection','Outcome','Archetype','Foundation','Influence'];
 const COORD_DEFINITIONS = [
   "the season's central idea",
   "where attention is directed",
@@ -544,7 +544,8 @@ const COORD_DEFINITIONS = [
   "the question it asks you",
   "what it produces in you",
   "the role or pattern you embody this season",
-  "the foundation the season rests on, and the question that tests it"
+  "the foundation the season rests on, and the question that tests it",
+  "who you move, and how: through what you think, how you behave, or what you do"
 ];
 
 const SEASONS = [
@@ -552,25 +553,25 @@ const SEASONS = [
     piece:'♔ King', blurb:'Knows its position, and governs from it',
     metaDetail:'Archetype — Lion / Lamb / Eagle / Man',
     stage:'Vision', stageQuestion:'Who am I?', phases:['See','Conceive','Root'],
-    values:['Origin — authority','Focus — identity','Vision — see','Purpose — intent','Love — kindness','Justification — go','Earth — source','North — conceive','Who am I? Why am I?','Identity revealed and rooted','Archetype \u2014 Lion / Lamb / Eagle / Man','Kingdom \u2014 representation']
+    values:['Origin — authority','Focus — identity','Vision — see','Purpose — intent','Love — kindness','Justification — go','Earth — source','North — conceive','Who am I? Why am I?','Identity revealed and rooted','Archetype \u2014 Lion / Lamb / Eagle / Man','Kingdom \u2014 representation','Thoughts \u2014 what I take in']
   },
   { key:'winter', name:'Winter', months:'Dec – Feb', color:'winter',
     piece:'♟ Pawns', blurb:'Daily habits, incremental progress',
     metaDetail:'Formation — King / Pawn / Knight, Bishop, Rook / Queen',
     stage:'Values', stageQuestion:'How do I live?', phases:['Form','Establish','Stand'],
-    values:['Being — character','Discipline — formation','Values — stand','Principles — wisdom','Faith — hope','Righteousness — share','Water — essence','West — birth','How do I live?','Life formed and consistent','Formation \u2014 King / Pawn / Knight, Bishop, Rook / Queen','Righteousness \u2014 alignment']
+    values:['Being — character','Discipline — formation','Values — stand','Principles — wisdom','Faith — hope','Righteousness — share','Water — essence','West — birth','How do I live?','Life formed and consistent','Formation \u2014 King / Pawn / Knight, Bishop, Rook / Queen','Righteousness \u2014 alignment','Behaviour \u2014 how I live']
   },
   { key:'spring', name:'Spring', months:'Mar – May', color:'spring',
     piece:'♞♗♖', blurb:'Equip · extend · execute',
     metaDetail:'Activation — Solutions / Transformation / Expressions / Convenience',
     stage:'Mission', stageQuestion:'What do I do?', phases:['Activate','Serve','Release'],
-    values:['Creation — expression','Consistency — activation','Mission — move','Potential — power','Grace — mercy','Sanctification — serve','Fire — intention','South — grow','What do I do?','Purpose activated and released','Activation \u2014 Solutions / Transformation / Expressions / Convenience','Glory \u2014 capacity']
+    values:['Creation — expression','Consistency — activation','Mission — move','Potential — power','Grace — mercy','Sanctification — serve','Fire — intention','South — grow','What do I do?','Purpose activated and released','Activation \u2014 Solutions / Transformation / Expressions / Convenience','Glory \u2014 capacity','Actions \u2014 what I do']
   },
   { key:'summer', name:'Summer', months:'Jun – Aug', color:'summer',
     piece:'♛ Queen', blurb:'Widest reach, steadiest hand',
     metaDetail:'Governance — King / Prophet / Judge / Priest',
     stage:'Mandate', stageQuestion:'How do I govern and sustain?', phases:['Govern','Steward','Sustain'],
-    values:['Alignment — stewardship','Resilience — governance','Mandate — govern','Plan / predict — process','Peace — joy','Obedience — shine','Wind — will','East — sustain','How long do I sustain?','Life stewarded with peace and authority','Governance \u2014 King / Prophet / Judge / Priest','Fear of God \u2014 reverence']
+    values:['Alignment — stewardship','Resilience — governance','Mandate — govern','Plan / predict — process','Peace — joy','Obedience — shine','Wind — will','East — sustain','How long do I sustain?','Life stewarded with peace and authority','Governance \u2014 King / Prophet / Judge / Priest','Fear of God \u2014 reverence','Actions, sustained \u2014 what lasts']
   }
 ];
 /* Season names: "stages" (Vision, Values, Mission, Mandate; the default), "seasons" (Autumn...) or "phases" (Root, Stand, Release, Sustain).
@@ -615,6 +616,13 @@ function phaseForWeek(weekNum){
 
 /* ===== SHIFTS: See, Hear, Insight, Formulate, Transform, Succeed. Each season has a verb; each week has a step. ===== */
 const SHIFTS_VERBS = ['Reveal','Reflect','Reposition','Reimagine'];
+const LAYERS = [
+  { aim:'Aim your practices at what you take in: what you read, hear and pray over.', q:'Who did I influence this week through what I said or helped them see?' },
+  { aim:'Aim your practices at how you live and carry yourself.', q:'Who did I influence this week through how I behaved?' },
+  { aim:'Aim your practices at what you do and produce.', q:'Who did I influence this week through what I did?' },
+  { aim:'Aim your practices at the systems that keep your actions going without effort.', q:'Who did I influence this week through what I did or the system I built?' }
+];
+function layerFor(w){ var si = seasonIndexForWeek(w), l = LAYERS[si] || LAYERS[0]; return { n: String(SEASONS[si].values[12] || '').split(' \u2014 ')[0], aim:l.aim, q:l.q }; }
 const SHIFTS_ARC = ['See \u2192 Hear','Insight','Formulate','Transform \u2192 Succeed'];
 const SHIFTS_LENS = ['What does this reveal to me?','What does this ask me to examine in myself?','Where does this move me, and what has to change in my position?','What new normal does this open for me?'];
 const SHIFTS_Q = {
@@ -732,8 +740,8 @@ function suggestedPostingDays(weekNum){
   return { reveal: fmt(1), reframe: fmt(3), respond: fmt(5) };
 }
 
-const COORD_ROTATION_ORDER = [4,0,7,8,2,5,1,10,3,11,6,9];   /* weeks 1-12 of every season: all twelve coordinates; week 13 (test week) returns to Reflection */
-function coordIndexForWeek(weekNum){ const n = ((weekNum - 1) % 13) + 1; return n > 12 ? 8 : COORD_ROTATION_ORDER[n - 1]; }
+const COORD_ROTATION_ORDER = [4,0,7,8,2,5,1,10,3,11,6,9,12];   /* all thirteen coordinates across the 13 weeks of every season; week 13 (season check) is Influence */
+function coordIndexForWeek(weekNum){ const n = ((weekNum - 1) % 13) + 1; return COORD_ROTATION_ORDER[n - 1]; }
 const featuredCoordIndex = coordIndexForWeek(nowWeek);
 
 const LS = {
@@ -886,7 +894,7 @@ function renderCoordChips(){
 }
 function renderCoordList(){
   const s = SEASONS.find(x=>x.key===viewSeasonKey);
-  document.getElementById('coord-season-info').innerHTML = `<b>${s.stage}</b> — ${s.stageQuestion}<span class="meta-line">${s.phases.join(' → ')}</span><span class="meta-line"><b>${SHIFTS_VERBS[SEASONS.indexOf(s)] || ''}</b> · ${SHIFTS_ARC[SEASONS.indexOf(s)] || ''}</span><br><b>${s.piece}</b> — ${s.blurb}`;   /* the archetype/formation line is now coordinate 11 */
+  document.getElementById('coord-season-info').innerHTML = `<b>${s.stage}</b> — ${s.stageQuestion}<span class="meta-line">${s.phases.join(' → ')}</span><span class="meta-line"><b>${SHIFTS_VERBS[SEASONS.indexOf(s)] || ''}</b> · ${SHIFTS_ARC[SEASONS.indexOf(s)] || ''} · ${String(s.values[12] || '').split(' \u2014 ')[0]}</span><br><b>${s.piece}</b> — ${s.blurb}`;   /* the archetype/formation line is now coordinate 11 */
   const mount = document.getElementById('coord-list');
   mount.innerHTML = COORD_LABELS.map((label,i)=>`
     <div class="coord-row${i===featuredCoordIndex?' spotlight':''}" style="--coord-color:var(--${s.color})">
@@ -1607,11 +1615,11 @@ function renderGoals(pageKey){
     </div>`;
   }).join('');
   mount.innerHTML = `
-    <p class="lane-sub" style="margin:-4px 0 10px;">${s.label} (${s.stageQuestion}) — markers here are set within it. A marker is a dated outcome or milestone. The routines that get you there live in Practices, and a marker can be fed by one.</p>
+    <p class="lane-sub" style="margin:-4px 0 10px;">${s.label} (${s.stageQuestion}) — ${(LAYERS[SEASONS.indexOf(s)] || LAYERS[0]).aim} Markers here are set within it. A marker is a dated outcome or milestone. The routines that get you there live in Practices, and a marker can be fed by one.</p>
     ${compassLine(s)}
     ${undoBanner}
     <div class="domain-tasks" style="margin-bottom:10px;">${rows || '<div class="empty-note">No markers yet. Most of life runs on practices. Add a marker only for something with an end point.</div>'}</div>
-    <div style="display:grid; gap:6px;">
+    <div style="display:grid; grid-template-columns:minmax(0,1fr); gap:6px;">
       <input type="text" class="goal-text-input" placeholder="Add a marker (a dated outcome or milestone)…" style="border:1px solid var(--line); border-radius:9px; padding:9px 12px; font-size:13.5px; background:var(--paper-raised); color:var(--ink);">
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <select class="goal-coord-select" style="flex:1 1 100%; border:1px solid var(--line); border-radius:9px; padding:8px; font-size:12.5px; background:var(--paper-raised); color:var(--ink);">
@@ -3010,7 +3018,8 @@ try{
     'What is this season asking me, and what is my honest answer?',
     'What is being produced in me, and is it what I intended?',
     'Which role or pattern am I being asked to embody this week?',
-    'What is this work resting on, and does it pass the test of that foundation?'
+    'What is this work resting on, and does it pass the test of that foundation?',
+    'Who did I move this week, and was it through what I thought, how I behaved, or what I did?'
   ];
   function el(tag, cls, text){ var x = document.createElement(tag); if(cls) x.className = cls; if(text) x.textContent = text; return x; }
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
@@ -4311,14 +4320,14 @@ try{
     /* notes for this week */
     head(m, 'My notes for this week');
     var note = (s.notes && s.notes[iso]) || {};
-    [['shift', shiftsStep(wn) + ': ' + shiftsQ(wn, 'rev')], ['focus', 'My one focus for next week'], ['fix', 'What will I change in the system next week?']].forEach(function(f){
+    [['shift', shiftsStep(wn) + ': ' + shiftsQ(wn, 'rev')], ['focus', 'My one focus for next week'], ['fix', 'What will I change in the system next week?'], ['infl', layerFor(wn).q]].forEach(function(f){
       var lb = el('div', null, f[1]); lb.style.cssText = 'font-size:12px;color:var(--ink-faint);margin:6px 0 2px'; m.appendChild(lb);
       var ta = el('textarea', 'journal-input'); ta.style.minHeight = '56px'; ta.value = note[f[0]] || ''; ta.setAttribute('aria-label', f[1]);
       ta.addEventListener('input', function(){ var d = load(); d.notes = d.notes || {}; d.notes[iso] = d.notes[iso] || {}; d.notes[iso][f[0]] = ta.value; save(d); });
       m.appendChild(ta);
     });
     /* earlier reviews with notes */
-    var past = Object.keys(s.notes || {}).filter(function(k){ var n = s.notes[k]; return k !== iso && ((n.shift || '').trim() || (n.well || '').trim() || (n.fix || '').trim()); }).sort().reverse();
+    var past = Object.keys(s.notes || {}).filter(function(k){ var n = s.notes[k]; return k !== iso && ((n.infl || '').trim() || (n.shift || '').trim() || (n.well || '').trim() || (n.fix || '').trim()); }).sort().reverse();
     if(past.length){
       head(m, 'Earlier reviews with notes');
       past.slice(0, 12).forEach(function(k){
@@ -5259,7 +5268,7 @@ try{
     cards.season.mount.innerHTML =
       '<div class="d-sum"><b>' + S.label + ' \u00b7 ' + shiftsVerb(nowWeek) + '</b><span>week ' + wIn + ' of 13</span></div>' +
       '<div class="d-bar" style="--c:var(--' + S.color + ')"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="d-sub"><b>' + shiftsStep(nowWeek) + ' \u00b7 ' + ph.phaseName + '</b> \u2014 this week\u2019s coordinate, <b>' + COORD_LABELS[ci] + '</b>: ' + esc(S.values[ci]) + ' \u00b7 ' + left + ' day' + (left === 1 ? '' : 's') + ' left.</div>' +
+      '<div class="d-sub"><b>' + layerFor(nowWeek).n + ' \u00b7 ' + shiftsStep(nowWeek) + ' \u00b7 ' + ph.phaseName + '</b> \u2014 this week\u2019s coordinate, <b>' + COORD_LABELS[ci] + '</b>: ' + esc(S.values[ci]) + ' \u00b7 ' + left + ' day' + (left === 1 ? '' : 's') + ' left.</div>' +
       '<div class="d-strip" style="--c:var(--' + S.color + ')">' + strip + '</div>' +
       '<div class="d-sub">Scripture weeks read: ' + read + ' of 13 \u00b7 Season markers done: ' + gd + ' of ' + gt + '</div>' +
       '<div class="d-sub" style="opacity:.8">' + esc(shiftsQ(nowWeek)) + '</div>';
@@ -7140,6 +7149,7 @@ try{
   var css = document.createElement('style');
   css.textContent =
     '#coord-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
+    '#coord-list .coord-row:last-child{grid-column:1/-1}' +
     '#coord-list .coord-row{flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);cursor:pointer;margin:0;transition:border-color .15s,background .15s}' +
     '#coord-list .coord-row:first-child{border-top:1px solid var(--line)}' +
     '#coord-list .coord-index{width:auto;padding:0;font-size:10px}' +
