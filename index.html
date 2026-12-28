@@ -545,7 +545,7 @@ const COORD_DEFINITIONS = [
   "what it produces in you",
   "the role or pattern you embody this season",
   "the foundation the season rests on, and the question that tests it",
-  "who you move, and how: through what you think, how you behave, or what you do"
+  "who you move, and how: through what you think, how you behave, what you do, or how people feel around you"
 ];
 
 const SEASONS = [
@@ -571,7 +571,7 @@ const SEASONS = [
     piece:'♛ Queen', blurb:'Widest reach, steadiest hand',
     metaDetail:'Governance — King / Prophet / Judge / Priest',
     stage:'Mandate', stageQuestion:'How do I govern and sustain?', phases:['Govern','Steward','Sustain'],
-    values:['Alignment — stewardship','Resilience — governance','Mandate — govern','Plan / predict — process','Peace — joy','Obedience — shine','Wind — will','East — sustain','How long do I sustain?','Life stewarded with peace and authority','Governance \u2014 King / Prophet / Judge / Priest','Fear of God \u2014 reverence','Actions, sustained \u2014 what lasts']
+    values:['Alignment — stewardship','Resilience — governance','Mandate — govern','Plan / predict — process','Peace — joy','Obedience — shine','Wind — will','East — sustain','How long do I sustain?','Life stewarded with peace and authority','Governance \u2014 King / Prophet / Judge / Priest','Fear of God \u2014 reverence','Feelings \u2014 what people carry away']
   }
 ];
 /* Season names: "stages" (Vision, Values, Mission, Mandate; the default), "seasons" (Autumn...) or "phases" (Root, Stand, Release, Sustain).
@@ -620,7 +620,7 @@ const LAYERS = [
   { aim:'Aim your practices at what you take in: what you read, hear and pray over.', q:'Who did I influence this week through what I said or helped them see?' },
   { aim:'Aim your practices at how you live and carry yourself.', q:'Who did I influence this week through how I behaved?' },
   { aim:'Aim your practices at what you do and produce.', q:'Who did I influence this week through what I did?' },
-  { aim:'Aim your practices at the systems that keep your actions going without effort.', q:'Who did I influence this week through what I did or the system I built?' }
+  { aim:'Aim your practices at the atmosphere you carry: peace, steadiness and how people feel around you.', q:'Who did I influence this week through the atmosphere I carried, and how did they feel around me?' }
 ];
 function layerFor(w){ var si = seasonIndexForWeek(w), l = LAYERS[si] || LAYERS[0]; return { n: String(SEASONS[si].values[12] || '').split(' \u2014 ')[0], aim:l.aim, q:l.q }; }
 const SHIFTS_ARC = ['See \u2192 Hear','Insight','Formulate','Transform \u2192 Succeed'];
@@ -3019,7 +3019,7 @@ try{
     'What is being produced in me, and is it what I intended?',
     'Which role or pattern am I being asked to embody this week?',
     'What is this work resting on, and does it pass the test of that foundation?',
-    'Who did I move this week, and was it through what I thought, how I behaved, or what I did?'
+    'Who did I move this week, and was it through what I thought, how I behaved, what I did, or how they felt around me?'
   ];
   function el(tag, cls, text){ var x = document.createElement(tag); if(cls) x.className = cls; if(text) x.textContent = text; return x; }
   function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
