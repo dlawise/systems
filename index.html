@@ -3491,6 +3491,18 @@ try{
     var effort = deload ? 'Easy week: about 70% effort. Stop well short of failure.' : test ? 'Test week: keep sessions light, then do the season test at the end of the week.' : 'Finish each set with 1 or 2 reps still in reserve.';
     return { sets: sets, block: BLOCKS[b], deload: deload, test: test, effort: effort };
   }
+  /* Benchmark tests read from the logged sessions: best single set in the last 14 days, only when the exercise is at the form the test uses */
+  var AUTO_T = { push:['push', 3, 'standard push-up'], plank:['plank', 1, 'forearm plank'], wall:['wall', 0, 'wall sit'], sidep:['sideplank', 1, 'full side plank'], legr:['legraise', 1, 'straight leg raise'] };
+  function autoTest(s, t){
+    var out = {}, from = addDays(t, -14);
+    Object.keys(AUTO_T).forEach(function(k){
+      var id = AUTO_T[k][0], best = 0;
+      Object.keys(s.done).forEach(function(d){ if(d >= from && d <= t){ arr(s, d, id).forEach(function(v){ if(v > best) best = v; }); } });
+      if(!best) return;
+      out[k] = lvOf(s, id) >= AUTO_T[k][1] ? { v: best } : { low: EX[id].lad[lvOf(s, id)], need: AUTO_T[k][2] };
+    });
+    return out;
+  }
   function lastTime(s, t, id){
     var ds = Object.keys(s.done).filter(function(d){ return d < t && Array.isArray(s.done[d][id]) && s.done[d][id].some(function(v){ return v > 0; }); }).sort();
     return ds.length ? s.done[ds[ds.length - 1]][id] : null;
@@ -3806,11 +3818,22 @@ try{
     h += det('hist', 'Progress history', histHTML(s, t)) + det('ctl', 'Plan controls and missed weeks', ctlHTML(s, wk));
     h += '<div class="pt-extra-block"><h4>Benchmark tests</h4>';
     function form(k, title, label){
-      var pre = s.tests.pre || {};
-      return '<div style="font-size:12.5px;margin-bottom:6px">' + title + '</div>' + TESTS.map(function(x){
-        return '<div class="pt-set-input" style="margin-bottom:6px"><label>' + x[1] + '</label><input class="cal-in" type="number" min="0" inputmode="numeric" id="cal-t-' + k + '-' + x[0] + '" placeholder="' + (k !== 'pre' && pre[x[0]] ? 'Start: ' + pre[x[0]] : '') + '"></div>';
+      var pre = s.tests.pre || {}, au = autoTest(s, t), anyAuto = false;
+      TESTS.forEach(function(x){ if(au[x[0]] && au[x[0]].v) anyAuto = true; });
+      return '<div style="font-size:12.5px;margin-bottom:6px">' + title + '</div>' + (anyAuto ? '<div class="entry-meta" style="margin-bottom:8px">Filled in from your logged sessions (best set in the last 14 days). Change any number, and enter the rest yourself.</div>' : '') + TESTS.map(function(x){
+        var a = au[x[0]], note = a && a.v ? ' <small style="color:var(--ink-faint)">from your log</small>' : a && a.low ? ' <small style="color:var(--ink-faint)">you are on ' + a.low.toLowerCase() + ', so enter the ' + a.need + ' by hand</small>' : '';
+        return '<div class="pt-set-input" style="margin-bottom:6px"><label>' + x[1] + note + '</label><input class="cal-in" type="number" min="0" inputmode="numeric" id="cal-t-' + k + '-' + x[0] + '" value="' + ((s.tests[k] || {})[x[0]] != null ? (s.tests[k] || {})[x[0]] : (a && a.v ? a.v : '')) + '" placeholder="' + (k !== 'pre' && pre[x[0]] ? 'Start: ' + pre[x[0]] : '') + '"></div>';
       }).join('') + '<button class="mark-btn" data-act="test" data-k="' + k + '">Save ' + label.toLowerCase() + ' check</button>';
     }
+    /* a check that is due is saved from the logged sessions without asking; it can be edited below */
+    var autoDone = false;
+    CHECKS.forEach(function(c){
+      if(c[0] === 'pre' || s.tests[c[0]] || wk < c[2] || wk > c[2] + 1) return;
+      var au = autoTest(s, t), o = {}, n = 0;
+      Object.keys(au).forEach(function(k){ if(au[k].v){ o[k] = au[k].v; n++; } });
+      if(n){ s.tests[c[0]] = o; s.testsAuto = s.testsAuto || {}; s.testsAuto[c[0]] = t; autoDone = true; }
+    });
+    if(autoDone) save(s);
     var missing = CHECKS.filter(function(c){ return wk >= c[2] && !s.tests[c[0]]; });
     var nextC = CHECKS.filter(function(c){ return wk < c[2]; })[0];
     h += '<div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:8px">Eight simple tests, repeated at the start, week 4, week 8 and the season test in week 13, so you can see your progress along the way. Rest between tests.</div>';
@@ -3827,6 +3850,9 @@ try{
         var ch = (a0 != null && last != null) ? ((last - a0 >= 0 ? '+' : '') + (last - a0)) : '';
         return '<tr><td>' + x[1].replace(/ \(.*\)/, '') + '</td>' + vals.map(function(v){ return '<td>' + (v != null ? v : '–') + '</td>'; }).join('') + (got.length > 1 ? '<td>' + ch + '</td>' : '') + '</tr>';
       }).join('') + '</table></div>';
+      CHECKS.forEach(function(c){
+        if(s.testsAuto && s.testsAuto[c[0]] && s.tests[c[0]]) h += '<details class="cal-tab"><summary>' + c[1] + ' check saved from your log, edit</summary><div class="entry-meta" style="margin-bottom:6px">Saved on ' + s.testsAuto[c[0]] + ' from your best sets. Squats, sit-ups and balance are not tracked in the routine, so add them here if you test them.</div>' + form(c[0], 'Change anything that is off, then save.', c[1]) + '</details>';
+      });
       var trend = TESTS.map(function(x){
         var pts = got.map(function(c){ var v = s.tests[c[0]][x[0]]; return v ? v : null; }), real = pts.filter(function(v){ return v != null; });
         if(real.length < 2 || pts[0] == null) return '';
@@ -3894,7 +3920,7 @@ try{
       var o = {}, ok = false;
       TESTS.forEach(function(x){ var v = document.getElementById('cal-t-' + b.dataset.k + '-' + x[0]).value; if(v !== ''){ o[x[0]] = Number(v); ok = true; } });
       if(!ok) return;
-      s.tests[b.dataset.k] = o;
+      s.tests[b.dataset.k] = o; if(s.testsAuto) delete s.testsAuto[b.dataset.k];
     }
     save(s); render();
   }
@@ -8681,33 +8707,63 @@ try{
     ['Hamstring stretch', '45 seconds each side', 'Heel on a step or the floor, hinge from the hips with a flat back.'],
     ['Cat to cow', '10 slow breaths', 'On all fours, round then arch the spine with each breath.']
   ];
+  var MS = [['Hip flexor stretch','Left side',40],['Hip flexor stretch','Right side',40],['90/90 hip switch','Slowly, both ways',45],['Thoracic rotation','Left side',30],['Thoracic rotation','Right side',30],['Doorway chest stretch','Left side',30],['Doorway chest stretch','Right side',30],['Hamstring stretch','Left side',30],['Hamstring stretch','Right side',30],['Cat to cow','Slow breaths',40]];
+  var MR = null, MIV = null;
+  function mobBeep(){ try{ var C = window.AudioContext || window.webkitAudioContext, c = new C(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 660; g.gain.value = 0.08; o.connect(g); g.connect(c.destination); o.start(); setTimeout(function(){ o.stop(); c.close(); }, 140); }catch(e){} try{ if(navigator.vibrate) navigator.vibrate(120); }catch(e){} }
+  function mobTip(n){ var r = ''; MOB.forEach(function(x){ if(x[0] === n) r = x[2]; }); return r; }
+  function mobDraw(){
+    var el = $('mob-run'); if(!el) return;
+    if(!MR){ el.innerHTML = ''; return; }
+    if(MR.done){ el.innerHTML = '<div class="mob-m"><b>Finished.</b> Mobility is ticked for today.</div>'; return; }
+    var st = MS[MR.i], left = Math.max(0, Math.ceil((MR.end - Date.now()) / 1000));
+    el.innerHTML = '<div style="text-align:center;padding:10px 4px"><div class="entry-meta">Move ' + (MR.i + 1) + ' of ' + MS.length + '</div><div style="font-family:\'Fraunces\',serif;font-size:18px;margin:4px 0">' + st[0] + '</div><div style="font-size:13px;color:var(--ink-soft)">' + st[1] + '</div><div style="font:600 34px \'IBM Plex Mono\',monospace;margin:8px 0">' + left + 's</div><div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:10px">' + mobTip(st[0]) + '</div><button type="button" class="mark-btn" data-mobr="next">Next</button> <button type="button" class="mark-btn" data-mobr="end" style="opacity:.7">End</button></div>';
+  }
+  function mobStop(){ clearInterval(MIV); MIV = null; }
+  function mobFinish(){
+    mobStop(); MR = { done:true };
+    try{ var d = dget(), t = today(); if(!d.mob[t]){ d.mob[t] = 1; dput(d); var p = mobPrac(); if(p){ var g = goals(); if(window.__pracSet) window.__pracSet(g.__prac, t, p.id, 1); LS.set('seasons-goals', JSON.stringify(g)); } } }catch(x){}
+    var old = $('cal-mob'); if(old) old.remove(); injectMob(); var nd = $('cal-mob'); if(nd) nd.open = true; mobDraw();
+    try{ if(typeof renderAllGoals === 'function') renderAllGoals(); }catch(x){}
+  }
+  function mobNext(){ mobBeep(); MR.i++; if(MR.i >= MS.length){ mobFinish(); return; } MR.end = Date.now() + MS[MR.i][2] * 1000; mobDraw(); }
+  function mobTick(){ if(!MR || MR.done){ mobStop(); return; } if(Date.now() >= MR.end) mobNext(); else mobDraw(); }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-mobr]'); if(!b) return; var a = b.getAttribute('data-mobr');
+    if(a === 'start'){ MR = { i:0, end:Date.now() + MS[0][2] * 1000 }; mobStop(); MIV = setInterval(mobTick, 250); mobDraw(); }
+    else if(a === 'next'){ if(MR && !MR.done) mobNext(); }
+    else if(a === 'end'){ mobStop(); MR = null; mobDraw(); }
+  });
   (function ensure(){
     var F = 'seasons-lean-mob'; if(LS.get(F)) return;
     try{
       var g = goals(), P = g.__prac;
       if(!P.list.some(function(p){ return /mobility/i.test(p.name || ''); })){
-        P.list.push({ id:'p' + Date.now().toString(36) + 'mb', name:'Mobility, 10 minutes', group:'body', target:3, cue:'Straight after your workout', min:'Hip flexor stretch, 45 seconds each side', slot:'evening', mt:Date.now() });
+        P.list.push({ id:'p' + Date.now().toString(36) + 'mb', name:'Mobility, about 6 minutes', group:'body', target:2, cue:'Saturday and Sunday, or after a workout', min:'Hip flexor stretch, 45 seconds each side', slot:'evening', mt:Date.now() });
         LS.set('seasons-goals', JSON.stringify(g));
       }
       LS.set(F, '1');
     }catch(e){}
   })();
   function mobPrac(){ var P = goals().__prac, r = null; P.list.forEach(function(p){ if(!r && /^mobility/i.test(p.name || '')) r = p; }); return r; }
+  (function(){ var F = 'seasons-lean-mob2'; if(LS.get(F)) return; try{ var g = goals(), P = g.__prac, ch = false; P.list.forEach(function(p){ if(p.name === 'Mobility, 10 minutes' && p.target === 3 && p.cue === 'Straight after your workout'){ p.name = 'Mobility, about 6 minutes'; p.target = 2; p.cue = 'Saturday and Sunday, or after a workout'; p.mt = Date.now(); ch = true; } }); if(ch) LS.set('seasons-goals', JSON.stringify(g)); LS.set(F, '1'); }catch(e){} })();
   function injectMob(){
     var m = $('cal-mount'); if(!m || m.querySelector('#cal-mob')) return; var anchor = m.querySelector('.pt-extra-block') || null; if(!m.querySelector('.week-detail')) return;
     var host = m.querySelector('.week-detail') || m, done = !!dget().mob[today()];
     var det = document.createElement('details'); det.id = 'cal-mob'; det.className = 'stretch-block'; det.style.cssText = 'border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:14px';
-    det.innerHTML = '<summary style="font-family:\'Fraunces\',serif;font-size:12.5px;font-weight:500;cursor:pointer">Mobility finisher, 10 minutes' + (done ? ' · done today' : '') + '</summary>' +
-      '<p class="hm-note">Slow and easy, no pain. Do it after the session or on a rest day. Short on time? The first move alone counts as the minimum.</p>' +
+    det.innerHTML = '<summary style="font-family:\'Fraunces\',serif;font-size:12.5px;font-weight:500;cursor:pointer">Mobility finisher, about 6 minutes' + (done ? ' · done today' : '') + '</summary>' +
+      '<p class="hm-note">Slow and easy, no pain. Best on Saturday and Sunday, or after any session. The guide counts each move down and ticks Mobility for you at the end.</p>' +
+      '<button type="button" class="mark-btn" data-mobr="start">Start guided, about 6 min</button><div id="mob-run"></div>' +
+      '<div class="entry-meta" style="margin-top:10px">The moves</div>' +
       MOB.map(function(x){ return '<div class="mob-m"><b>' + x[0] + '</b> · ' + x[1] + '<small>' + x[2] + '</small></div>'; }).join('') +
       '<button type="button" class="mark-btn" data-mob="done" style="margin-top:10px">' + (done ? 'Done today. Tap to undo' : 'Mobility done') + '</button>';
     if(anchor && anchor.parentNode === host) host.insertBefore(det, anchor); else host.appendChild(det);
+    if(MR && !MR.done){ det.open = true; mobDraw(); }
   }
   document.addEventListener('click', function(e){
     var b = e.target.closest && e.target.closest('[data-mob]'); if(!b) return; var d = dget(), t = today(), on = !d.mob[t];
     if(on) d.mob[t] = 1; else delete d.mob[t]; dput(d);
     try{ var p = mobPrac(); if(p){ var g = goals(); if(window.__pracSet) window.__pracSet(g.__prac, t, p.id, on ? 1 : 0); LS.set('seasons-goals', JSON.stringify(g)); } }catch(x){}
-    b.textContent = on ? 'Done today. Tap to undo' : 'Mobility done'; var s = b.parentNode.querySelector('summary'); if(s) s.textContent = 'Mobility finisher, 10 minutes' + (on ? ' · done today' : '');
+    b.textContent = on ? 'Done today. Tap to undo' : 'Mobility done'; var s = b.parentNode.querySelector('summary'); if(s) s.textContent = 'Mobility finisher, about 6 minutes' + (on ? ' · done today' : '');
     try{ if(typeof renderAllGoals === 'function') renderAllGoals(); }catch(x){}
   });
   (function(){ var cm = $('cal-mount'); if(!cm) return; var busy = false; new MutationObserver(function(){ if(busy) return; busy = true; try{ injectMob(); var bm = $('bm-measures'), dd = bm && bm.querySelector('details'); if(dd && !dd.open) mDraw(); }finally{ busy = false; } }).observe(cm, { childList:true }); injectMob(); })();
