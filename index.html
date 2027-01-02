@@ -9439,6 +9439,33 @@ try{ (function(){
   btn.style.display = (LS.get(PAGE_KEY) || 'spirit') === 'home' ? '' : 'none';
   window.__SU.ok.push('Dashboard: More link');
 })(); }catch(e){ window.__SU.fail.push(['Dashboard: More link', String(e && e.message || e)]); if(window.console) console.error('More link', e); }
+
+/* ===== Compass and About me boxes grow with what is typed or pasted; a morning practice for reading the year statement ===== */
+try{ (function(){
+  var css = document.createElement('style');
+  css.textContent = '#compass-mount textarea,#dash-profile textarea{overflow:hidden;resize:none}';
+  document.head.appendChild(css);
+  var SEL = '#compass-mount textarea,#dash-profile textarea';
+  function fit(t){ if(!t || !t.offsetParent) return; t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  function fitAll(){ Array.prototype.forEach.call(document.querySelectorAll(SEL), fit); }
+  document.addEventListener('input', function(e){ if(e.target.matches && e.target.matches(SEL)) fit(e.target); }, true);
+  document.addEventListener('focusin', function(e){ if(e.target.matches && e.target.matches(SEL)) fit(e.target); });
+  document.addEventListener('click', function(){ setTimeout(fitAll, 60); setTimeout(fitAll, 350); }, true);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) setTimeout(fitAll, 100); });
+  window.addEventListener('resize', fitAll);
+  ['compass-mount','dash-profile'].forEach(function(id){ var m = document.getElementById(id); if(m) new MutationObserver(function(){ setTimeout(fitAll, 0); }).observe(m, { childList:true, subtree:true }); });
+  setTimeout(fitAll, 200); setTimeout(fitAll, 1200);
+  window.__SU.ok.push('Auto-growing Compass and About me boxes');
+})(); }catch(e){ window.__SU.fail.push(['Auto-growing boxes', String(e && e.message || e)]); if(window.console) console.error('grow', e); }
+try{ (function(){
+  var F = 'seasons-lean-yearread'; if(LS.get(F)) return;
+  var g = JSON.parse(LS.get('seasons-goals') || '{}'); var P = g.__prac = g.__prac || { list:[], log:{}, mn:{} }; P.list = P.list || []; P.log = P.log || {};
+  if(!P.list.some(function(p){ return /year statement/i.test(p.name || ''); })){
+    P.list.push({ id:'p' + Date.now().toString(36) + 'yr', name:'Read my year statement aloud', group:'spirit', target:7, cue:'Right after Scripture, with your first drink of the day', min:'Read the first line aloud', slot:'morning', mt:Date.now() });
+    LS.set('seasons-goals', JSON.stringify(g));
+  }
+  LS.set(F, '1');
+})(); }catch(e){ window.__SU.fail.push(['Year statement practice', String(e && e.message || e)]); }
 </script>
 </body>
 </html>
