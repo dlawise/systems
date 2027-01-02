@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<style id="mobile-base">input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{max-width:100%;box-sizing:border-box}select{min-width:0}#coord-callout-soul,#coord-callout-body{display:none!important}</style>
+<style id="mobile-base">input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{font-size:16px!important}#life-jump,#sy-strip.quiet,#backup-reminder,.today-areas,#spirit-overview,#soul-overview,#body-overview{display:none!important}body[data-page="home"] #life-banner{display:none!important}input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea,select{max-width:100%;box-sizing:border-box}select{min-width:0}#coord-callout-soul,#coord-callout-body{display:none!important}</style>
 <title>Seasons — a personal management system by EiMAGiNE</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -250,6 +250,7 @@
   .entry-del{margin-left:auto; background:none; border:none; color:var(--ink-faint); cursor:pointer; font-size:11px; text-decoration:underline; padding:6px 4px;}
   .empty-note{color:var(--ink-faint); font-size:12.5px; font-style:italic; padding:.3rem 0;}
 
+  .today-year summary{cursor:pointer;list-style:none}.today-year>div{margin-top:5px;font-style:normal}
   .today-compass{font-size:13px; line-height:1.45; margin:8px 0; padding:8px 10px; border-left:3px solid var(--line); color:var(--ink-soft); font-style:italic;}
   .domains-sub{color:var(--ink-faint); font-size:12.5px; margin:-.4rem 0 1rem; font-style:italic;}
   .domain-cols{display:block;}
@@ -974,6 +975,7 @@ function renderToday(){
     <div class="today-heading">${w.t}</div>
     <div class="today-season-meta">${s.label} · ${shiftsVerb(nowWeek)} · ${phaseForWeek(nowWeek).phaseName} — ${s.piece} — ${s.blurb}</div>
     <div class="today-coord">This week's coordinate — <b>${COORD_LABELS[featuredCoordIndex]}</b>: ${s.values[featuredCoordIndex]}</div>
+    ${(function(){ try{ var c = JSON.parse(LS.get('seasons-compass') || '{}') || {}, y = new Date().getFullYear(), L = [['position','Position'],['partnership','Partnership'],['career','Career'],['finance','Finance']].map(function(a){ var t = String(c['y_' + y + '_' + a[0]] || '').trim(); return t ? '<div><b>' + a[1] + '</b> \u2014 ' + t.replace(/&/g,'&amp;').replace(/</g,'&lt;').slice(0,160) + (t.length > 160 ? '\u2026' : '') + '</div>' : ''; }).join(''); if(!L) return ''; var ti = String(c['y_' + y + '_title'] || '').trim().replace(/&/g,'&amp;').replace(/</g,'&lt;'); return '<details class="today-compass today-year"><summary><b>' + (ti || 'My ' + y) + '</b></summary>' + L + '</details>'; }catch(e){ return ''; } })()}
     ${(function(){ try{ var c = JSON.parse(LS.get('seasons-compass') || '{}') || {}, f = {autumn:'vision',winter:'values',spring:'mission',summer:'mandate'}[s.key], t = String(c[f] || '').trim(); if(!t) return ''; return '<div class="today-compass"><b>My ' + f + '</b> \u2014 ' + t.replace(/&/g,'&amp;').replace(/</g,'&lt;').slice(0,200) + (t.length > 200 ? '\u2026' : '') + '</div>'; }catch(e){ return ''; } })()}
     <div class="today-q">${s.values[8]}</div>
     ${streak > 1 ? `<div class="today-streak">${streak}-week reading streak</div>` : ''}`;
@@ -2978,7 +2980,7 @@ try{
       ['Body', bodyTxt, bodyDone]
     ];
     var row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,241,233,0.15);font-family:"IBM Plex Mono",monospace;font-size:11px';
+    row.className = 'today-areas'; row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,241,233,0.15);font-family:"IBM Plex Mono",monospace;font-size:11px';
     items.forEach(function(it){
       var s = document.createElement('span');
       s.style.cssText = 'padding:3px 9px;border-radius:12px;border:1px solid rgba(243,241,233,' + (it[2] ? '0.7' : '0.25') + ');opacity:' + (it[2] ? '1' : '0.7');
@@ -7606,6 +7608,7 @@ try{
     else if(Date.now() - state.last > 3 * 864e5){ cls = 'warn'; txt = 'Last synced ' + agoText(state.last) + '. Open the app on your other device too, or tap to sync now.'; }
     else { cls = 'ok'; txt = 'Synced ' + agoText(state.last); }
     strip.className = cls; strip.innerHTML = '<i></i><span></span>'; strip.lastChild.textContent = txt;
+    if(cls === '' || cls === 'ok') strip.className = (cls + ' quiet').trim();
   }
   strip.onclick = function(){
     var c = cfg(); if(c && !state.busy && (state.bad || !state.last || Date.now() - state.last > 3 * 864e5)) syncNow('manual');
@@ -7686,9 +7689,16 @@ try{
     var g = all[k] || {}, n = 0, d = 0; ['spirit','soul','body'].forEach(function(p){ (g[p] || []).forEach(function(x){ n++; if(x.done) d++; }); });
     return n ? n + ' marker' + (n === 1 ? '' : 's') + ' in this season, ' + d + ' done' : 'No markers set in this season yet';
   }
+  var PREP = [['position','Position','prepared position','autumn','Who I am and where I stand: my identity and calling.'],['partnership','Partnership','prepared people','winter','Who I walk with, for life and for business.'],['career','Career','prepared places','spring','The work I am called to, and the places prepared for me.'],['finance','Finance','prepared provision','summer','The provision and position I am stepping into.']];
   function draw(){
     var c = load(), now = SEASONS[currentSeasonIndex].key;
-    mount.innerHTML = ORDER.map(function(k){
+    var yr = new Date().getFullYear(), YA = PREP.map(function(a){ return [a[0], a[1], a[4]]; });
+    var yhtml = '<div class="cp" data-k="year"><div class="cp-h"><b>My ' + yr + '</b><span class="cp-q">the year\u2019s statement \u00b7 the four seasons below are written in its light</span></div>' +
+      '<textarea data-f="y_' + yr + '_title" rows="1" style="min-height:44px" placeholder="Name of the year, e.g. Year of Dominion" aria-label="Name of the year">' + esc(c['y_' + yr + '_title'] || '') + '</textarea>' +
+      PREP.map(function(a){ var f = 'y_' + yr + '_' + a[0]; return '<div class="cp-h" style="margin-top:8px"><b style="font-size:.98rem">' + a[1] + '</b><span class="cp-q">' + a[2] + ' \u00b7 ' + season(a[3]).stage + '</span>' + (a[3] === now ? '<span class="cp-now">this season</span>' : '') + '</div><textarea data-f="' + f + '" rows="3" placeholder="' + esc(a[4]) + '" aria-label="' + a[1] + '">' + esc(c[f] || '') + '</textarea>'; }).join('') +
+      '<div class="cp-f"><span class="cp-st"></span><span>shown on your Today card</span></div>' +
+      (function(){ var ys = {}; Object.keys(c).forEach(function(k){ var m = /^y_(\d{4})_(title|position|partnership|career|finance)$/.exec(k); if(m && Number(m[1]) !== yr && String(c[k] || '').trim()){ (ys[m[1]] = ys[m[1]] || {})[m[2]] = c[k]; } }); var yk = Object.keys(ys).sort().reverse(); return yk.length ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;color:var(--ink-faint)">Earlier years</summary>' + yk.map(function(y){ var o = ys[y]; return '<div style="margin-top:8px;font-size:13px;line-height:1.45"><b>' + y + (o.title ? ' \u00b7 ' + esc(o.title) : '') + '</b>' + ['position','partnership','career','finance'].filter(function(k){ return o[k]; }).map(function(k){ return '<div><i>' + k.charAt(0).toUpperCase() + k.slice(1) + '</i> \u2014 ' + esc(o[k]) + '</div>'; }).join('') + '</div>'; }).join('') + '</details>' : ''; })() + '</div>';
+    mount.innerHTML = yhtml + ORDER.map(function(k){
       var s = season(k), f = FIELD[k]; if(!s) return '';
       return '<div class="cp" data-k="' + k + '"><div class="cp-h"><b>' + esc(s.stage) + '</b><span class="cp-q">' + esc(s.stageQuestion) + (s.name !== s.stage ? ' · ' + esc(s.name) : '') + '</span>' + (k === now ? '<span class="cp-now">this season</span>' : '') + '</div>' +
         '<textarea data-f="' + f + '" rows="3" placeholder="' + esc(HINT[f]) + '" aria-label="' + esc(s.stage) + '">' + esc(c[f] || '') + '</textarea>' +
@@ -8890,7 +8900,7 @@ try{
   function block(i, w){
     var S = STEPS[i], c = comp(), box = document.createElement('div'); box.className = 'wd-cp'; box.setAttribute('data-cp', i);
     var lines = S.f.map(function(k){ var v = short(c[k], 150); return v ? '<b>' + k.charAt(0).toUpperCase() + k.slice(1) + ':</b> ' + esc(v) : ''; }).filter(Boolean);
-    if(!lines.length) box.innerHTML = '<b>' + S.lab + '</b> is empty. <i>Write it in the Compass card on the Dashboard and it will appear here.</i>';
+    if(!lines.length){ box.innerHTML = ''; if(i !== 2) box.style.display = 'none'; }
     else box.innerHTML = lines.join('<br>') + '<i>' + S.q + '</i>';
     if(i === 2){
       var cur = ssG().cp[w] || '', ch = document.createElement('div'); ch.className = 'cp-chips';
@@ -9396,6 +9406,39 @@ try{ (function(){
   window.__SU.ok.push('Safety net');
 })(); }catch(e){ window.__SU.fail.push(['Safety net', String(e && e.message || e)]); if(window.console) console.error('Safety net', e); }
 
+
+/* ===== lean: Dashboard keeps only what you use daily; Rhythm, Season, Coordinates, Reviews and Settings sit behind one "More" link ===== */
+try{ (function(){
+  var K = 'seasons-dash-more';
+  function $(id){ return document.getElementById(id); }
+  function on(){ try{ return LS.get(K) === '1'; }catch(e){ return false; } }
+  var css = document.createElement('style');
+  css.textContent = 'body:not(.dash-more) #sec-dash-rhythm,body:not(.dash-more) #tdy-rev,body:not(.dash-more) #tdy-set{display:none!important}' +
+    'body:not(.dash-more) #tdy-dir .tdy-tabs button:nth-child(-n+2){display:none!important}' +
+    '#dash-more-btn{display:block;margin:14px auto 0;background:none;border:0;color:var(--ink-faint);font:12px "IBM Plex Mono",monospace;cursor:pointer;padding:10px 14px}';
+  document.head.appendChild(css);
+  var btn = document.createElement('button'); btn.type = 'button'; btn.id = 'dash-more-btn';
+  function apply(){
+    document.body.classList.toggle('dash-more', on());
+    btn.textContent = on() ? 'Show less' : 'More: rhythm, reviews, settings';
+    if(!on()){ var t = document.querySelectorAll('#tdy-dir .tdy-tabs button'); if(t[2] && (t[0].classList.contains('on') || t[1].classList.contains('on'))) t[2].click(); }
+  }
+  function set(v){ try{ LS.set(K, v ? '1' : '0'); }catch(e){} apply(); }
+  btn.onclick = function(){ set(!on()); if(on()) try{ var r = $('sec-dash-rhythm'); r && r.scrollIntoView({ behavior:'smooth', block:'start' }); }catch(e){} };
+  var anchor = $('tdy-set') || $('sec-dash-rhythm');
+  if(!anchor) throw new Error('Dashboard cards not found');
+  anchor.parentNode.insertBefore(btn, anchor.nextSibling);
+  var origSet = setActivePage; setActivePage = function(p){ origSet(p); btn.style.display = p === 'home' ? '' : 'none'; };
+  /* anything that points into the hidden cards opens them */
+  document.addEventListener('click', function(e){
+    var t = e.target; if(!t.closest) return;
+    if(t.closest('#sec-dash-attention button') && /back up/i.test(t.textContent)) set(true);
+    if(t.closest('#sy-strip')) set(true);
+  }, true);
+  apply(); setTimeout(apply, 300);
+  btn.style.display = (LS.get(PAGE_KEY) || 'spirit') === 'home' ? '' : 'none';
+  window.__SU.ok.push('Dashboard: More link');
+})(); }catch(e){ window.__SU.fail.push(['Dashboard: More link', String(e && e.message || e)]); if(window.console) console.error('More link', e); }
 </script>
 </body>
 </html>
