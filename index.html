@@ -9414,14 +9414,14 @@ try{ (function(){
   function on(){ try{ return LS.get(K) === '1'; }catch(e){ return false; } }
   var css = document.createElement('style');
   css.textContent = 'body:not(.dash-more) #sec-dash-rhythm,body:not(.dash-more) #tdy-rev,body:not(.dash-more) #tdy-set{display:none!important}' +
-    'body:not(.dash-more) #tdy-dir .tdy-tabs button:nth-child(-n+2){display:none!important}' +
+    'body:not(.dash-more) #tdy-dir .tdy-tabs button:nth-child(1){display:none!important}' +
     '#dash-more-btn{display:block;margin:14px auto 0;background:none;border:0;color:var(--ink-faint);font:12px "IBM Plex Mono",monospace;cursor:pointer;padding:10px 14px}';
   document.head.appendChild(css);
   var btn = document.createElement('button'); btn.type = 'button'; btn.id = 'dash-more-btn';
   function apply(){
     document.body.classList.toggle('dash-more', on());
     btn.textContent = on() ? 'Show less' : 'More: rhythm, reviews, settings';
-    if(!on()){ var t = document.querySelectorAll('#tdy-dir .tdy-tabs button'); if(t[2] && (t[0].classList.contains('on') || t[1].classList.contains('on'))) t[2].click(); }
+    if(!on()){ var t = document.querySelectorAll('#tdy-dir .tdy-tabs button'); if(t[2] && t[0].classList.contains('on')) t[2].click(); }
   }
   function set(v){ try{ LS.set(K, v ? '1' : '0'); }catch(e){} apply(); }
   btn.onclick = function(){ set(!on()); if(on()) try{ var r = $('sec-dash-rhythm'); r && r.scrollIntoView({ behavior:'smooth', block:'start' }); }catch(e){} };
